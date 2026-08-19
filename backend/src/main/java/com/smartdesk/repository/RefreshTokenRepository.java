@@ -1,0 +1,2 @@
+package com.smartdesk.repository; import com.smartdesk.entity.RefreshToken; import org.springframework.data.jpa.repository.*; import java.util.Optional;
+public interface RefreshTokenRepository extends JpaRepository<RefreshToken,Long>{Optional<RefreshToken> findByTokenHashAndRevokedFalse(String hash);@Modifying @Query("update RefreshToken r set r.revoked=true where r.user.id=:userId and r.revoked=false") void revokeAll(Long userId);}
