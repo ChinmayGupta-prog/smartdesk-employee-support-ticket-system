@@ -84,20 +84,6 @@ npm install
 npm run dev
 ```
 
-## Demo Accounts
-
-For local development, the application includes seeded demo accounts.
-
-| Role          | Email                      |
-| ------------- | -------------------------- |
-| Employee      | `employee@smartdesk.local` |
-| Support Agent | `agent@smartdesk.local`    |
-| Administrator | `admin@smartdesk.local`    |
-
-**Demo password:** `SmartDesk@123`
-
-> These credentials are intended only for local development and testing.
-
 ## Project Structure
 
 ```text
