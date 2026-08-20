@@ -1,82 +1,124 @@
-# SmartDesk Employee Support
+# SmartDesk Employee Support Ticket System
 
-SmartDesk is a full-stack employee support ticket system that allows employees to raise support requests and enables support agents and administrators to manage, assign, track, and resolve them.
+SmartDesk is a full-stack, role-based help-desk application for raising, assigning, tracking, and resolving employee support tickets.
+
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| Backend | Java 21, Spring Boot 3.3, Spring Web, Spring Data JPA |
+| Security | Spring Security, BCrypt, JJWT access tokens, rotating opaque refresh tokens |
+| Database | PostgreSQL 16, Flyway |
+| Frontend | React 18, Vite, Material UI, TanStack Query, Axios |
+| Tooling | Maven, npm, Docker Compose, Nginx, Springdoc OpenAPI |
+| Tests | JUnit 5, AssertJ, Mockito, Jakarta Bean Validation |
 
 ## Features
 
-* Role-based access for Employees, Support Agents, and Administrators
-* Secure authentication using Spring Security and JWT
-* Create, assign, update, and track support tickets
-* Ticket comments and attachment support
-* Ticket status and assignment history
-* User provisioning and account activation
-* In-app notifications
-* Administrator user management
+- Employee, support-agent, and administrator roles with role/ownership authorization.
+- Account provisioning, one-time activation codes, promotion, account control, and administrator handover.
+- JWT login with BCrypt passwords and hashed, revocable, rotating refresh tokens.
+- Ticket creation, filtering, pagination, assignment, controlled status transitions, resolution, closing, and reopening.
+- Comments, attachments (PDF/PNG/JPEG/DOCX/TXT, up to 10 MB), notifications, and audit histories.
+- Flyway-managed PostgreSQL schema, OpenAPI/Swagger documentation, and a React UI.
 
-## Tech Stack
-
-**Frontend**
-
-* React
-* Vite
-* Material UI
-* TanStack Query
-
-**Backend**
-
-* Java 21
-* Spring Boot
-* Spring Security
-* Spring Data JPA
-* JWT Authentication
-
-**Database & Tools**
-
-* PostgreSQL
-* Flyway
-* Docker Compose
-* Maven
-
-## Run the Project
-
-### Using Docker
-
-1. Copy `.env.example` to `.env`
-2. Set your `JWT_SECRET`
-3. Run:
-
-```bash
-docker compose up --build
-```
-
-Frontend:
+## Architecture
 
 ```text
-http://localhost:5173
+React/Vite -> JSON REST API + Bearer JWT -> Spring MVC controllers
+                                             |
+                                             v
+                              services (workflow + authorization)
+                                             |
+                      Spring Data JPA repositories + file storage
+                                             |
+                                         PostgreSQL
 ```
 
-Swagger API documentation:
+This is a small monorepo. The Maven/Spring Boot project is in `backend/`, not at the repository root; the React application is in `frontend/`. Controllers exchange validated DTOs, services own workflow rules, repositories handle persistence, and Flyway owns schema evolution.
 
-```text
-http://localhost:8081/swagger-ui/index.html
-```
+## Data model
 
-## Run for Development
+| Table / entity | Purpose | Relationships |
+| --- | --- | --- |
+| `users` / `User` | Accounts, roles, activation and administrator state | Owns/handles tickets; creates accounts |
+| `categories` / `Category` | Active ticket categories | Has many tickets |
+| `tickets` / `Ticket` | Request, priority, status, resolution, timestamps | Employee, category, optional assigned agent |
+| `comments` / `Comment` | Ticket discussion | Ticket and author |
+| `attachments` / `Attachment` | Metadata for files stored on disk | Ticket and uploader |
+| `notifications` / `Notification` | User alerts and read state | User and optional ticket |
+| `status_history` / `StatusHistory` | Status-transition audit | Ticket and actor |
+| `assignment_history` / `AssignmentHistory` | Assignment audit | Ticket, agent, assigning admin |
+| `refresh_tokens` / `RefreshToken` | Hashed revocable session tokens | User |
+| `role_change_history` / `RoleChangeHistory` | Promotion audit | User and administrator |
+| `administrator_transfers` / `AdministratorTransfer` | Admin-control handover audit | Previous and new admin |
 
-Start PostgreSQL:
+Enums: `Role`, `Priority`, `TicketStatus`, `AccountState`, `AdministratorState`, and `AdministratorTransferStatus`.
+
+## API endpoints
+
+All paths start with `/api/v1`. Except authentication routes, requests require `Authorization: Bearer <access-token>`.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/auth/activate` | Public | Activate a provisioned account |
+| POST | `/auth/login` | Public | Issue access and refresh tokens |
+| POST | `/auth/refresh` | Public | Rotate a refresh token |
+| POST | `/auth/logout` | Public | Revoke a refresh token |
+| GET | `/categories` | Authenticated | List active categories |
+| POST | `/categories` | Admin | Create a category |
+| GET | `/users` | Admin | Page through users |
+| GET | `/users/agents` | Admin | List active support agents |
+| POST | `/users` | Admin | Create a pending administrator |
+| PATCH | `/users/{id}/active` | Admin | Enable/disable a non-admin account |
+| POST | `/users/provision` | Admin | Provision employee/agent account |
+| POST | `/users/{id}/activation-code` | Admin | Regenerate activation code |
+| PATCH | `/users/{id}/promote` | Admin | Promote an eligible user to agent |
+| GET | `/users/{id}/role-history` | Admin | Read role-change history |
+| POST | `/admin-transfers` | Admin | Transfer administrator control |
+| GET | `/admin-transfers` | Admin | Read transfer history |
+| POST | `/tickets` | Employee | Create a ticket |
+| GET | `/tickets` | Authenticated | List visible tickets with filters/paging |
+| GET | `/tickets/stats` | Authenticated | Count visible tickets by status |
+| GET | `/tickets/{id}` | Authorized participant/admin | Get ticket details/history |
+| POST | `/tickets/{id}/assign` | Admin | Assign an active agent |
+| POST | `/tickets/{id}/transition` | Employee/assigned agent | Apply an allowed status transition |
+| POST | `/tickets/{id}/comments` | Authorized participant/admin | Add a comment |
+| POST | `/tickets/{id}/attachments` | Authorized participant/admin | Upload an attachment |
+| GET | `/attachments/{id}` | Authorized participant/admin | Download an attachment |
+| GET | `/notifications` | Authenticated | List own notifications |
+| GET | `/notifications/unread-count` | Authenticated | Count unread notifications |
+| PATCH | `/notifications/{id}/read` | Owner | Mark notification read |
+
+Swagger UI: `http://localhost:8081/swagger-ui/index.html` with the Compose stack.
+
+## Local setup
+
+### Docker Compose
+
+1. Install Docker with Compose.
+2. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a random secret of at least 32 bytes.
+3. Run `docker compose up --build` from the repository root.
+4. Open `http://localhost:5173` (UI) or `http://localhost:8081/swagger-ui/index.html` (API docs).
+
+Compose exposes PostgreSQL on host port `5433`, the API on `8081`, and the UI on `5173`. Database and attachment data use named volumes.
+
+### Development mode
+
+Requirements: Java 21, Maven 3.9+, Node.js/npm, and PostgreSQL 16 (or Docker).
 
 ```bash
 docker compose up postgres
 ```
 
-Start the backend:
+Because Compose maps PostgreSQL to `5433`, set `DB_URL=jdbc:postgresql://localhost:5433/smartdesk` before starting the backend (or use a database on the default `5432`):
 
 ```bash
 cd backend
 mvn spring-boot:run
 ```
 
-Start the frontend:
+Then start the UI:
 
 ```bash
 cd frontend
@@ -84,13 +126,38 @@ npm install
 npm run dev
 ```
 
-## Project Structure
+Run backend tests with `cd backend && mvn test`; build the UI with `cd frontend && npm run build`.
+
+Local seed accounts are `employee@smartdesk.local`, `agent@smartdesk.local`, and `admin@smartdesk.local`, all with password `SmartDesk@123`. Never use these credentials in production.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/smartdesk` | PostgreSQL JDBC URL |
+| `DB_USERNAME` / `DB_PASSWORD` | `smartdesk` | Database credentials |
+| `JWT_SECRET` | Development-only value | HMAC signing secret; replace in production |
+| `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
+| `UPLOAD_DIR` | `./uploads` | Attachment directory |
+| `PORT` | `8080` | API port |
+
+## Design decisions
+
+- **PostgreSQL + Flyway, not automatic schema generation:** versioned SQL is reviewable and repeatable; `ddl-auto=validate` detects drift without mutating production. MySQL was not selected—the driver, Flyway module, types, and sequences are PostgreSQL-specific.
+- **Short-lived JWT + rotating refresh tokens, not server sessions:** API calls remain stateless while hashed database tokens support logout, rotation, and bulk revocation.
+- **Layered authorization, not controller-only checks:** global authentication, `@PreAuthorize`, and service ownership/assignment rules protect both roles and individual records.
+- **Explicit workflow transitions, not arbitrary status edits:** actor-specific state rules prevent invalid ticket states, while status and assignment tables preserve audit history.
+- **DTOs, not exposed JPA entities:** validation and purpose-built response views avoid mass assignment, lazy-loading serialization, and persistence leakage.
+- **Filesystem attachments, not object storage:** this keeps local setup compact, but production needs a persistent disk or an object-store adapter because container filesystems are ephemeral.
+- **Modular monolith, not microservices:** one transactional Spring Boot service matches this project's scale without distributed consistency and operational overhead.
+
+## Repository layout
 
 ```text
-SmartDesk/
-├── backend/       Spring Boot backend
-├── frontend/      React frontend
-├── docker-compose.yml
-├── .env.example
-└── README.md
+backend/src/main/java/       Spring Boot source
+backend/src/main/resources/  application config and Flyway migrations
+backend/src/test/java/       backend unit/validation tests
+frontend/src/                React source
+docker-compose.yml           local full stack
 ```
