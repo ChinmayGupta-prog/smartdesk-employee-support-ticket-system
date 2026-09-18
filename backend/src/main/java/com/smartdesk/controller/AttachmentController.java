@@ -36,7 +36,7 @@ class AttachmentController {
     Attachment a=attachments.save(new Attachment(ticket,user,original,stored,file.getContentType(),file.getSize()));
     return new AttachmentView(a.id,a.originalName,a.contentType,a.sizeBytes,a.createdAt);
   }
-  @GetMapping("/attachments/{id}")
+  @GetMapping("/attachments/{id}") @Transactional(readOnly=true)
   ResponseEntity<Resource> download(@PathVariable Long id){
     Attachment a=attachments.findById(id).orElseThrow(()->new EntityNotFoundException("Attachment not found"));service.authorize(a.ticket);
     Resource r=new FileSystemResource(root.resolve(a.storedName));

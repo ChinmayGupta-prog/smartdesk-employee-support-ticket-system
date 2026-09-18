@@ -11,7 +11,7 @@ SmartDesk is a full-stack, role-based help-desk application for raising, assigni
 | Database | PostgreSQL 16, Flyway |
 | Frontend | React 18, Vite, Material UI, TanStack Query, Axios |
 | Tooling | Maven, npm, Docker Compose, Nginx, Springdoc OpenAPI |
-| Tests | JUnit 5, AssertJ, Mockito, Jakarta Bean Validation |
+| Tests | JUnit 5, AssertJ, Mockito, Jakarta Bean Validation, Vitest, React Testing Library, jsdom |
 
 ## Features
 
@@ -141,6 +141,31 @@ Local seed accounts are `employee@smartdesk.local`, `agent@smartdesk.local`, and
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
 | `UPLOAD_DIR` | `./uploads` | Attachment directory |
 | `PORT` | `8080` | API port |
+
+## Automated tests
+
+**24 automated tests passing: 20 backend tests and 4 frontend tests**, verified on 2026-09-18.
+
+| Suite | Tests | Coverage |
+| --- | ---: | --- |
+| AdministratorTransferServiceTest | 3 | Administrator handover, session revocation, and ineligible successors |
+| AuthValidationTest | 3 | Activation password and email validation |
+| TicketAuthorizationTest | 5 | Owner and assigned-agent access restrictions |
+| NotificationControllerTest | 4 | Ticket IDs in notification responses, null-ticket alerts, and ownership |
+| TicketWorkflowTest | 5 | Resolution, required explanation, invalid transitions, reopening, and premature closing |
+| Routes.test.jsx | 4 | User pagination, search page reset, notification paging/read state, and load errors |
+| **Total** | **24** | |
+
+Run these commands from the repository root (Java 21, Maven, and installed frontend npm dependencies are required):
+
+```powershell
+mvn -f backend/pom.xml test
+npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1
+```
+
+Backend tests use mocked repositories; frontend tests use jsdom with mocked API responses. They run without Docker or a database. Workflow tests check returned state, audit records, notification recipients, and absence of side effects after rejected changes. This count excludes manual/live API checks and does not imply end-to-end browser coverage or a measured code-coverage percentage.
+
+Portfolio summary: "Verified SmartDesk with 24 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
 
 ## Design decisions
 

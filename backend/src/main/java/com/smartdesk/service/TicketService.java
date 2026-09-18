@@ -110,8 +110,8 @@ public class TicketService {
   }
   public void authorize(Ticket t){
     User u=current();
-    if(u.role==Role.EMPLOYEE&&!t.employee.getId().equals(u.getId()))throw new AccessDeniedException("Access denied");
-    if(u.role==Role.SUPPORT_AGENT&&(t.assignedAgent==null||!t.assignedAgent.getId().equals(u.getId())))throw new AccessDeniedException("Access denied");
+    if(u.role==Role.EMPLOYEE&&!t.getEmployee().getId().equals(u.getId()))throw new AccessDeniedException("Access denied");
+    if(u.role==Role.SUPPORT_AGENT&&(t.getAssignedAgent()==null||!t.getAssignedAgent().getId().equals(u.getId())))throw new AccessDeniedException("Access denied");
   }
   private void notifyOther(Ticket t,User actor,String msg){
     if(!t.employee.getId().equals(actor.getId()))notifications.save(new Notification(t.employee,t,msg));

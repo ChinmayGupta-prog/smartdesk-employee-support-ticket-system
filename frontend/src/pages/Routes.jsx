@@ -7,7 +7,9 @@ import {
   MenuItem,Pagination,Paper,Select,Stack,Table,TableBody,TableCell,TableContainer,TableHead,
   TableRow,TextField,Typography
 } from '@mui/material'
-import {Add,Visibility,VisibilityOff} from '@mui/icons-material'
+import Add from '@mui/icons-material/Add'
+import Visibility from '@mui/icons-material/Visibility'
+import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import api,{errorMessage} from '../api/client'
 import {clearSessionAndShowLogin,currentUser,dashboardByRole as dashboard,saveSession} from '../auth/session'
 import GuardComponent from '../components/Guard'
@@ -107,7 +109,7 @@ function TicketsPage(){
     refetchOnWindowFocus:true
   })
   return <Shell><Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" mb={3}><Typography variant="h4">Tickets</Typography>{user.role==='EMPLOYEE'&&<Button component={Link} to="/tickets/new" variant="contained" startIcon={<Add/>}>New ticket</Button>}</Stack>
-    <Stack direction={{xs:'column',sm:'row'}} spacing={2} mb={3}><TextField size="small" label="Search ticket or title" value={query} onChange={e=>setQuery(e.target.value)}/><FormControl size="small" sx={{minWidth:180}}><InputLabel>Status</InputLabel><Select label="Status" value={status} onChange={e=>changeStatus(e.target.value)}><MenuItem value="">All</MenuItem>{['OPEN','ASSIGNED','IN_PROGRESS','WAITING_FOR_EMPLOYEE','RESOLVED','CLOSED'].map(x=><MenuItem key={x} value={x}>{x.replaceAll('_',' ')}</MenuItem>)}</Select></FormControl></Stack>
+    <Stack direction={{xs:'column',sm:'row'}} spacing={2} mb={3}><TextField size="small" label="Search ticket or title" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><FormControl size="small" sx={{minWidth:180}}><InputLabel>Status</InputLabel><Select label="Status" value={status} onChange={e=>changeStatus(e.target.value)}><MenuItem value="">All</MenuItem>{['OPEN','ASSIGNED','IN_PROGRESS','WAITING_FOR_EMPLOYEE','RESOLVED','CLOSED'].map(x=><MenuItem key={x} value={x}>{x.replaceAll('_',' ')}</MenuItem>)}</Select></FormControl></Stack>
     {isLoading?<CircularProgress/>:isError?<Alert severity="error" action={<Button color="inherit" onClick={()=>refetch()}>Retry</Button>}>{errorMessage(error)}</Alert>:<><TicketTable tickets={data?.content||[]}/><Pagination sx={{mt:3}} count={data?.totalPages||1} page={page} onChange={(_,v)=>setPage(v)}/></>}
   </Shell>
 }
@@ -160,7 +162,8 @@ function TicketDetail(){
 function UsersPage(){
   const qc=useQueryClient(),nav=useNavigate(),current=currentUser(),[open,setOpen]=useState(false),[successor,setSuccessor]=useState(null),[credentials,setCredentials]=useState(null)
   const [mode,setMode]=useState('EMPLOYEE'),[form,setForm]=useState({fullName:'',employeeId:'',department:'',email:'',password:''}),[error,setError]=useState('')
-  const {data}=useQuery({queryKey:['users'],queryFn:()=>api.get('/users').then(r=>r.data)})
+  const [page,setPage]=useState(1)
+  const {data,isLoading,isError,error:loadError}=useQuery({queryKey:['users',current.id,page],queryFn:()=>api.get('/users',{params:{page:page-1,size:20,sort:['fullName,asc','id,asc']}}).then(r=>r.data)})
   const {data:transfers=[]}=useQuery({queryKey:['admin-transfers'],queryFn:()=>api.get('/admin-transfers').then(r=>r.data)})
   const create=useMutation({mutationFn:()=>mode==='ADMIN'?api.post('/users',{...form,department:null,role:'ADMIN'}).then(r=>r.data):api.post('/users/provision',{fullName:form.fullName,email:form.email,department:form.department,role:mode}).then(r=>r.data),
     onSuccess:data=>{setOpen(false);setError('');if(mode!=='ADMIN')setCredentials(data);qc.invalidateQueries({queryKey:['users']})},onError:e=>setError(errorMessage(e))})
@@ -174,6 +177,9 @@ function UsersPage(){
   return <Shell><Stack direction={{xs:'column',md:'row'}} spacing={1} justifyContent="space-between" mb={3}><Typography variant="h4">User management</Typography><Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" startIcon={<Add/>} onClick={()=>beginCreate('EMPLOYEE')}>Create employee</Button><Button variant="outlined" onClick={()=>beginCreate('SUPPORT_AGENT')}>Create support agent</Button><Button variant="outlined" onClick={()=>beginCreate('ADMIN')}>Create administrator</Button></Stack></Stack>
     {error&&<Alert severity="error" sx={{mb:2}} onClose={()=>setError('')}>{error}</Alert>}
     <TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>Name</TableCell><TableCell>Employee ID</TableCell><TableCell>Department</TableCell><TableCell>Role</TableCell><TableCell>Status</TableCell><TableCell/></TableRow></TableHead><TableBody>{data?.content?.map(u=>{const [label,color]=status(u);return <TableRow key={u.id}><TableCell>{u.fullName}<br/><Typography variant="caption">{u.email}</Typography></TableCell><TableCell>{u.employeeId}</TableCell><TableCell>{u.role==='ADMIN'?'Not applicable':u.department}</TableCell><TableCell>{u.role.replace('_',' ')}</TableCell><TableCell><Chip size="small" color={color} label={label}/></TableCell><TableCell>{u.role==='ADMIN'?(u.administratorState==='PENDING'?<Button color="warning" onClick={()=>setSuccessor(u)}>Transfer control</Button>:u.id===current.id?<Typography variant="caption">Current administrator</Typography>:null):<Stack direction="row">{u.accountState==='PENDING_ACTIVATION'?<Button onClick={()=>regenerate.mutate(u.id)}>New code</Button>:<Button onClick={()=>toggle.mutate(u)}>{u.active?'Disable':'Activate'}</Button>}{u.role==='EMPLOYEE'&&u.accountState==='ACTIVE'&&<Button color="secondary" onClick={()=>window.confirm(`Promote ${u.fullName} to support agent?`)&&promote.mutate(u.id)}>Promote</Button>}</Stack>}</TableCell></TableRow>})}</TableBody></Table></TableContainer>
+    {isLoading&&<CircularProgress aria-label="Loading users"/>}
+    {isError&&<Alert severity="error">{errorMessage(loadError)}</Alert>}
+    {data?.totalPages>1&&<Pagination aria-label="User pages" sx={{mt:3}} count={data.totalPages} page={page} onChange={(_,value)=>setPage(value)}/>}
     <Typography variant="h5" mt={4} mb={2}>Administrator handover history</Typography>
     <TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>Previous administrator</TableCell><TableCell>New administrator</TableCell><TableCell>Status</TableCell><TableCell>Transferred</TableCell></TableRow></TableHead>
       <TableBody>{transfers.map(t=><TableRow key={t.id}><TableCell>{t.previousAdministrator.fullName}<br/><Typography variant="caption">{t.previousAdministrator.employeeId}</Typography></TableCell><TableCell>{t.newAdministrator.fullName}<br/><Typography variant="caption">{t.newAdministrator.employeeId}</Typography></TableCell><TableCell><Chip size="small" color="success" label={t.status}/></TableCell><TableCell>{new Date(t.transferredAt).toLocaleString()}</TableCell></TableRow>)}

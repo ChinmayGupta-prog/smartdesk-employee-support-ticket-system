@@ -12,11 +12,11 @@ class NotificationController {
   private final NotificationRepository notifications; private final TicketService tickets;
   NotificationController(NotificationRepository n,TicketService t){notifications=n;tickets=t;}
   @GetMapping Page<NotificationView> list(@PageableDefault(size=20,sort="createdAt",direction=Sort.Direction.DESC) Pageable p){
-    User u=tickets.current();return notifications.findByUserId(u.getId(),p).map(n->new NotificationView(n.id,n.ticket==null?null:n.ticket.id,n.message,n.read,n.createdAt));
+    User u=tickets.current();return notifications.findByUserId(u.getId(),p).map(n->new NotificationView(n.id,n.ticket==null?null:n.ticket.getId(),n.message,n.read,n.createdAt));
   }
   @GetMapping("/unread-count") long count(){return notifications.countByUserIdAndReadFalse(tickets.current().getId());}
   @PatchMapping("/{id}/read") @Transactional NotificationView read(@PathVariable Long id){
     User u=tickets.current();Notification n=notifications.findById(id).filter(x->x.user.getId().equals(u.getId())).orElseThrow(()->new EntityNotFoundException("Notification not found"));
-    n.read=true;return new NotificationView(n.id,n.ticket==null?null:n.ticket.id,n.message,true,n.createdAt);
+    n.read=true;return new NotificationView(n.id,n.ticket==null?null:n.ticket.getId(),n.message,true,n.createdAt);
   }
 }
