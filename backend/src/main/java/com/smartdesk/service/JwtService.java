@@ -14,7 +14,14 @@ import java.util.Date;
 public class JwtService {
   private final SecretKey key;
   private final long accessMinutes;
-  public JwtService(@Value("${app.jwt-secret}") String secret,@Value("${app.access-minutes}") long accessMinutes){
+  // Secrets that were once published in this repository; they must never be accepted again.
+  private static final java.util.Set<String> KNOWN_PUBLIC_SECRETS=java.util.Set.of(
+    "change-me-in-production-change-me-in-production-123456",
+    "local-development-secret-change-before-production-123456789",
+    "replace-with-a-random-secret-at-least-32-bytes-long");
+  public JwtService(@Value("${app.jwt-secret:}") String secret,@Value("${app.access-minutes}") long accessMinutes){
+    if(secret==null||secret.getBytes(StandardCharsets.UTF_8).length<32||KNOWN_PUBLIC_SECRETS.contains(secret))
+      throw new IllegalStateException("JWT_SECRET must be set to a private random value of at least 32 bytes (or run with the dev profile for local development).");
     this.key=Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)); this.accessMinutes=accessMinutes;
   }
   public String issue(User u){

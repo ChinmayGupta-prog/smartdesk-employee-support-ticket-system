@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Configuration
+@org.springframework.context.annotation.Profile("dev")
 class SeedData {
   @Bean CommandLineRunner seedUsers(UserRepository users,PasswordEncoder encoder){
     return args->{

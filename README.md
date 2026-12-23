@@ -97,7 +97,7 @@ Swagger UI: `http://localhost:8081/swagger-ui/index.html` with the Compose stack
 ### Docker Compose
 
 1. Install Docker with Compose.
-2. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a random secret of at least 32 bytes.
+2. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a random secret of at least 32 bytes (for example `openssl rand -base64 48`). Compose refuses to start without it. `.env.example` sets `SPRING_PROFILES_ACTIVE=dev` so demo accounts are created on your machine; remove that line (or leave it empty) for a real server.
 3. Run `docker compose up --build` from the repository root.
 4. Open `http://localhost:5173` (UI) or `http://localhost:8081/swagger-ui/index.html` (API docs).
 
@@ -107,6 +107,8 @@ Compose exposes PostgreSQL on host port `5433`, the API on `8081`, and the UI on
 
 Requirements: Java 21, Maven 3.9+, Node.js/npm, and PostgreSQL 16 (or Docker).
 
+Create the `.env` file first (`cp .env.example .env`, or copy it by hand on Windows) and set `JWT_SECRET` in it. Docker Compose reads the whole `docker-compose.yml`, so even `docker compose up postgres` fails with "Set JWT_SECRET in .env" if `.env` is missing or has no valid `JWT_SECRET`.
+
 ```bash
 docker compose up postgres
 ```
@@ -115,8 +117,10 @@ Because Compose maps PostgreSQL to `5433`, set `DB_URL=jdbc:postgresql://localho
 
 ```bash
 cd backend
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+The `dev` profile creates the demo accounts and provides a throwaway JWT secret for the backend itself, so the backend needs no `JWT_SECRET`. The only extra setup is the `.env` file above, which Docker Compose needs for the database. Without the `dev` profile the backend will not start unless `JWT_SECRET` is set.
 
 Then start the UI:
 
@@ -128,7 +132,7 @@ npm run dev
 
 Run backend tests with `cd backend && mvn test`; build the UI with `cd frontend && npm run build`.
 
-Local seed accounts are `employee@smartdesk.local`, `agent@smartdesk.local`, and `admin@smartdesk.local`, all with password `SmartDesk@123`. Never use these credentials in production.
+Demo accounts are created only when the `dev` profile is active: `employee@smartdesk.local`, `agent@smartdesk.local`, and `admin@smartdesk.local`, all with password `SmartDesk@123`. They are never created in any other profile, so never run production with `dev`.
 
 ### Environment variables
 
@@ -136,7 +140,8 @@ Local seed accounts are `employee@smartdesk.local`, `agent@smartdesk.local`, and
 | --- | --- | --- |
 | `DB_URL` | `jdbc:postgresql://localhost:5432/smartdesk` | PostgreSQL JDBC URL |
 | `DB_USERNAME` / `DB_PASSWORD` | `smartdesk` | Database credentials |
-| `JWT_SECRET` | Development-only value | HMAC signing secret; replace in production |
+| `JWT_SECRET` | none (required) | HMAC signing secret, at least 32 bytes; the app will not start without it unless the `dev` profile is active |
+| `SPRING_PROFILES_ACTIVE` | empty | Set to `dev` locally for demo accounts and a dev secret |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
 | `UPLOAD_DIR` | `./uploads` | Attachment directory |

@@ -16,7 +16,7 @@ spring:
 server:
   port: ${PORT:8080}
 app:
-  jwt-secret: ${JWT_SECRET:change-me-in-production-change-me-in-production-123456}
+  jwt-secret: ${JWT_SECRET:}
   access-minutes: ${JWT_ACCESS_MINUTES:15}
   refresh-days: ${JWT_REFRESH_DAYS:7}
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}

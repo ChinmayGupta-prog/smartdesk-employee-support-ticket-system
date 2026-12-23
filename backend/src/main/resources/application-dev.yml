@@ -1,0 +1,4 @@
+# Local development only. Activate with SPRING_PROFILES_ACTIVE=dev.
+# This secret is public: it is a convenience for your own machine and must never be used on a real server.
+app:
+  jwt-secret: ${JWT_SECRET:dev-profile-only-secret-do-not-use-anywhere-else-0123456789}
