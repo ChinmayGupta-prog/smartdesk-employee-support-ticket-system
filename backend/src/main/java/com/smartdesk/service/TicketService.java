@@ -36,7 +36,10 @@ public class TicketService {
     return tickets.findAll((root,cq,cb)->{
       List<jakarta.persistence.criteria.Predicate> p=new ArrayList<>();
       if(u.role==Role.EMPLOYEE)p.add(cb.equal(root.get("employee").get("id"),u.getId()));
-      if(u.role==Role.SUPPORT_AGENT)p.add(cb.equal(root.get("assignedAgent").get("id"),u.getId()));
+      // Assigned to me OR created by me. LEFT join keeps tickets that have no agent yet (a plain path would drop them).
+      if(u.getRole()==Role.SUPPORT_AGENT)p.add(cb.or(
+        cb.equal(root.join("assignedAgent",jakarta.persistence.criteria.JoinType.LEFT).get("id"),u.getId()),
+        cb.equal(root.get("employee").get("id"),u.getId())));
       if(status!=null)p.add(cb.equal(root.get("status"),status));
       if(priority!=null)p.add(cb.equal(root.get("priority"),priority));
       if(categoryId!=null)p.add(cb.equal(root.get("category").get("id"),categoryId));
@@ -61,6 +64,7 @@ public class TicketService {
       throw new IllegalArgumentException("Resolved or closed tickets cannot be assigned");
     User agent=users.findById(agentId).filter(u->u.getRole()==Role.SUPPORT_AGENT&&u.isActive())
       .orElseThrow(()->new IllegalArgumentException("Active support agent not found"));
+    if(agent.getId().equals(t.getEmployee().getId()))throw new IllegalArgumentException("A ticket cannot be assigned to the person who created it");
     TicketStatus old=t.status;t.assignedAgent=agent;t.status=TicketStatus.ASSIGNED;t.updatedAt=Instant.now();
     assignments.save(new AssignmentHistory(t,agent,admin));statuses.save(new StatusHistory(t,old,t.status,admin));
     notifications.save(new Notification(agent,t,"Ticket "+t.ticketNumber+" was assigned to you"));
@@ -71,7 +75,9 @@ public class TicketService {
     User actor=current();Ticket t=find(id);authorize(t);TicketStatus old=t.status;
     if(actor.role==Role.ADMIN)throw new AccessDeniedException("Administrators assign tickets but do not change workflow status");
     TicketStatus target=r.status();
-    if(actor.role==Role.EMPLOYEE){
+    // The person who created the ticket always acts as the employee on it, even after being promoted to agent.
+    boolean creator=t.getEmployee().getId().equals(actor.getId());
+    if(actor.getRole()==Role.EMPLOYEE||(actor.getRole()==Role.SUPPORT_AGENT&&creator)){
       boolean close=target==TicketStatus.CLOSED&&old==TicketStatus.RESOLVED;
       boolean reopen=(target==TicketStatus.ASSIGNED||target==TicketStatus.OPEN)&&old==TicketStatus.RESOLVED;
       if(!close&&!reopen)
@@ -80,7 +86,7 @@ public class TicketService {
         if(t.assignedAgent==null)throw new IllegalArgumentException("Resolved ticket has no assigned support agent");
         target=TicketStatus.ASSIGNED;
       }
-    }else if(actor.role==Role.SUPPORT_AGENT){
+    }else if(actor.getRole()==Role.SUPPORT_AGENT){
       Set<TicketStatus> allowed=switch(old){
         case ASSIGNED->Set.of(TicketStatus.IN_PROGRESS);
         // Compatibility for tickets reopened by older versions as OPEN while
@@ -111,7 +117,11 @@ public class TicketService {
   public void authorize(Ticket t){
     User u=current();
     if(u.getRole()==Role.EMPLOYEE&&!t.getEmployee().getId().equals(u.getId()))throw new AccessDeniedException("Access denied");
-    if(u.getRole()==Role.SUPPORT_AGENT&&(t.getAssignedAgent()==null||!t.getAssignedAgent().getId().equals(u.getId())))throw new AccessDeniedException("Access denied");
+    if(u.getRole()==Role.SUPPORT_AGENT){
+      boolean assignedToMe=t.getAssignedAgent()!=null&&t.getAssignedAgent().getId().equals(u.getId());
+      boolean createdByMe=t.getEmployee().getId().equals(u.getId());
+      if(!assignedToMe&&!createdByMe)throw new AccessDeniedException("Access denied");
+    }
   }
   private void notifyOther(Ticket t,User actor,String msg){
     if(!t.employee.getId().equals(actor.getId()))notifications.save(new Notification(t.employee,t,msg));

@@ -9,7 +9,7 @@ import App from './Routes'
 import NotificationPanel from '../components/NotificationPanel'
 import api from '../api/client'
 
-vi.mock('../api/client',()=>({default:{get:vi.fn(),patch:vi.fn()},errorMessage:()=> 'Request failed'}))
+vi.mock('../api/client',()=>({default:{get:vi.fn(),patch:vi.fn(),post:vi.fn()},errorMessage:()=> 'Request failed'}))
 vi.mock('../components/Shell',()=>({default:({children})=><main>{children}</main>}))
 
 let client
@@ -82,5 +82,63 @@ describe('ticket detail errors',()=>{
     mount(<MemoryRouter initialEntries={['/tickets/999']}><App/></MemoryRouter>)
     expect(await screen.findByRole('alert')).toHaveTextContent('Request failed')
     expect(screen.getByRole('link',{name:'Back to tickets'})).toHaveAttribute('href','/tickets')
+  })
+})
+
+describe('promoted agent and their own tickets',()=>{
+  const creator={id:5,fullName:'Promoted Agent'},other={id:6,fullName:'Other Agent'}
+  const ticket=(over={})=>({id:7,ticketNumber:'SD-7',title:'Printer',description:'Offline',priority:'MEDIUM',status:'RESOLVED',category:'IT',
+    employee:creator,assignedAgent:other,resolution:'Fixed',createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',comments:[],attachments:[],history:[],...over})
+  const open=(user,t)=>{
+    sessionStorage.setItem('user',JSON.stringify(user))
+    api.get.mockImplementation(path=>Promise.resolve({data:path==='/users/agents'?[creator,other]:t}))
+    mount(<MemoryRouter initialEntries={['/tickets/7']}><App/></MemoryRouter>)
+  }
+
+  it('lets an agent close or reopen a resolved ticket they created',async()=>{
+    open({id:5,role:'SUPPORT_AGENT',fullName:'Promoted Agent'},ticket())
+    expect(await screen.findByRole('button',{name:'Close ticket'})).toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Reopen'})).toBeInTheDocument()
+  })
+
+  it('hides agent actions on a ticket the agent created',async()=>{
+    open({id:5,role:'SUPPORT_AGENT',fullName:'Promoted Agent'},ticket({status:'IN_PROGRESS',assignedAgent:creator}))
+    await screen.findByText('Printer')
+    expect(screen.queryByRole('button',{name:/Move to/})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Resolve ticket'})).not.toBeInTheDocument()
+  })
+
+  it('still shows agent actions on a ticket assigned to the agent by someone else',async()=>{
+    open({id:6,role:'SUPPORT_AGENT',fullName:'Other Agent'},ticket({status:'IN_PROGRESS'}))
+    expect(await screen.findByRole('button',{name:'Resolve ticket'})).toBeInTheDocument()
+    expect(await screen.findByRole('button',{name:/Move to WAITING FOR EMPLOYEE/})).toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:'Close ticket'})).not.toBeInTheDocument()
+  })
+
+  it('does not offer the ticket creator in the admin assign list',async()=>{
+    open({id:1,role:'ADMIN',fullName:'QA Admin'},ticket({status:'OPEN',assignedAgent:null}))
+    fireEvent.mouseDown(await screen.findByRole('combobox'))
+    const options=within(await screen.findByRole('listbox')).getAllByRole('option').map(o=>o.textContent)
+    expect(options).toEqual(['Other Agent'])
+  })
+
+  it('tells the admin to reassign a ticket that is assigned to its creator',async()=>{
+    open({id:1,role:'ADMIN',fullName:'QA Admin'},ticket({status:'ASSIGNED',assignedAgent:creator}))
+    expect(await screen.findByText(/assigned to the person who created it/i)).toBeInTheDocument()
+  })
+
+  it('marks an agent\'s own tickets in the list',async()=>{
+    sessionStorage.setItem('user',JSON.stringify({id:5,role:'SUPPORT_AGENT',fullName:'Promoted Agent'}))
+    api.get.mockResolvedValue({data:{totalPages:1,content:[ticket({status:'OPEN',assignedAgent:null}),ticket({id:8,ticketNumber:'SD-8',employee:{id:1,fullName:'Someone'}})]}})
+    mount(<MemoryRouter initialEntries={['/tickets']}><App/></MemoryRouter>)
+    expect(await screen.findAllByText('Created by you')).toHaveLength(1)
+  })
+
+  it('calls the agent dashboard card "Assigned"',async()=>{
+    sessionStorage.setItem('user',JSON.stringify({id:5,role:'SUPPORT_AGENT',fullName:'Promoted Agent'}))
+    api.get.mockImplementation(path=>Promise.resolve({data:path==='/tickets/stats'?{}:{content:[]}}))
+    mount(<MemoryRouter initialEntries={['/agent/dashboard']}><App/></MemoryRouter>)
+    expect(await screen.findByText('Assigned')).toBeInTheDocument()
+    expect(screen.queryByText('Assigned to me')).not.toBeInTheDocument()
   })
 })

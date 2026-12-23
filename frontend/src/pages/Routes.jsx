@@ -71,7 +71,7 @@ function DashboardPage(){
       {label:'Closed',statuses:['CLOSED']}
     ],
     SUPPORT_AGENT:[
-      {label:'Assigned to me',statuses:['ASSIGNED']},
+      {label:'Assigned',statuses:['ASSIGNED']},
       {label:'In progress',statuses:['IN_PROGRESS']},
       {label:'Waiting for employee',statuses:['WAITING_FOR_EMPLOYEE']},
       {label:'Resolved',statuses:['RESOLVED']}
@@ -96,8 +96,8 @@ function DashboardPage(){
   </Shell>
 }
 
-function TicketTable({tickets}){return <TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>Ticket</TableCell><TableCell>Category</TableCell><TableCell>Priority</TableCell><TableCell>Status</TableCell><TableCell>Updated</TableCell></TableRow></TableHead>
-  <TableBody>{tickets.map(t=><TableRow hover key={t.id} component={Link} to={`/tickets/${t.id}`} sx={{textDecoration:'none',cursor:'pointer'}}><TableCell><b>{t.ticketNumber}</b><br/>{t.title}</TableCell><TableCell>{t.category}</TableCell><TableCell><Chip size="small" label={t.priority}/></TableCell><TableCell><Chip size="small" color={t.status==='RESOLVED'?'success':'primary'} label={t.status.replaceAll('_',' ')}/></TableCell><TableCell>{new Date(t.updatedAt).toLocaleDateString()}</TableCell></TableRow>)}</TableBody></Table></TableContainer>}
+function TicketTable({tickets}){const me=currentUser();return <TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>Ticket</TableCell><TableCell>Category</TableCell><TableCell>Priority</TableCell><TableCell>Status</TableCell><TableCell>Updated</TableCell></TableRow></TableHead>
+  <TableBody>{tickets.map(t=><TableRow hover key={t.id} component={Link} to={`/tickets/${t.id}`} sx={{textDecoration:'none',cursor:'pointer'}}><TableCell><b>{t.ticketNumber}</b>{me?.role==='SUPPORT_AGENT'&&t.employee?.id===me.id&&<Chip size="small" variant="outlined" label="Created by you" sx={{ml:1}}/>}<br/>{t.title}</TableCell><TableCell>{t.category}</TableCell><TableCell><Chip size="small" label={t.priority}/></TableCell><TableCell><Chip size="small" color={t.status==='RESOLVED'?'success':'primary'} label={t.status.replaceAll('_',' ')}/></TableCell><TableCell>{new Date(t.updatedAt).toLocaleDateString()}</TableCell></TableRow>)}</TableBody></Table></TableContainer>}
 
 function TicketsPage(){
   const user=currentUser(),[searchParams,setSearchParams]=useSearchParams(),[page,setPage]=useState(1),[status,setStatus]=useState(searchParams.get('status')||''),[query,setQuery]=useState('')
@@ -137,6 +137,7 @@ function TicketDetail(){
   const download=async a=>{try{const r=await api.get(`/attachments/${a.id}`,{responseType:'blob'});const url=URL.createObjectURL(r.data),link=document.createElement('a');link.href=url;link.download=a.originalName;link.click();URL.revokeObjectURL(url)}catch(ex){setError(errorMessage(ex))}}
   if(isLoading)return <Shell><CircularProgress/></Shell>
   if(isError||!t)return <Shell><Alert severity="error" action={<Button color="inherit" onClick={()=>refetch()}>Retry</Button>}>{loadError?errorMessage(loadError):'Ticket could not be loaded'}</Alert><Button component={Link} to="/tickets" sx={{mt:2}}>Back to tickets</Button></Shell>
+  const isOwner=t.employee.id===user.id
   const agentActions=(t.status==='ASSIGNED'||(t.status==='OPEN'&&t.assignedAgent?.id===user.id))?['IN_PROGRESS']:t.status==='IN_PROGRESS'?['WAITING_FOR_EMPLOYEE','RESOLVED']:t.status==='WAITING_FOR_EMPLOYEE'?['IN_PROGRESS','RESOLVED']:[]
   return <Shell><Stack direction={{xs:'column',md:'row'}} spacing={3}>
     <Box flex={1} minWidth={0}><Stack direction="row" spacing={1} alignItems="center"><Typography variant="overline">{t.ticketNumber}</Typography><Chip size="small" label={t.priority}/><Chip size="small" color="primary" label={t.status.replaceAll('_',' ')}/></Stack>
@@ -149,10 +150,10 @@ function TicketDetail(){
     </Box>
     <Box sx={{width:{xs:'100%',md:330}}}><Paper sx={{p:2}}><Typography variant="h6">Actions</Typography><Divider sx={{my:2}}/>
       <Typography variant="body2" color="text.secondary">Assigned agent</Typography><Typography mb={2}>{t.assignedAgent?.fullName||'Unassigned'}</Typography>
-      {user.role==='ADMIN'&&<Stack spacing={1}><FormControl size="small" fullWidth><InputLabel>Support agent</InputLabel><Select label="Support agent" value={agent} onChange={e=>setAgent(e.target.value)}>{agents.map(a=><MenuItem key={a.id} value={a.id}>{a.fullName}</MenuItem>)}</Select></FormControl><Button variant="contained" disabled={!agent} onClick={()=>action.mutate({path:'assign',data:{agentId:Number(agent)}})}>Assign</Button></Stack>}
-      {user.role==='SUPPORT_AGENT'&&<Stack spacing={1}>{agentActions.filter(x=>x!=='RESOLVED').map(s=><Button key={s} variant="outlined" onClick={()=>action.mutate({path:'transition',data:{status:s}})}>Move to {s.replaceAll('_',' ')}</Button>)}
+      {user.role==='ADMIN'&&<Stack spacing={1}>{t.assignedAgent?.id===t.employee.id&&<Alert severity="warning">This ticket is assigned to the person who created it. Please reassign it to another agent.</Alert>}<FormControl size="small" fullWidth><InputLabel>Support agent</InputLabel><Select label="Support agent" value={agent} onChange={e=>setAgent(e.target.value)}>{agents.filter(a=>a.id!==t.employee.id).map(a=><MenuItem key={a.id} value={a.id}>{a.fullName}</MenuItem>)}</Select></FormControl><Button variant="contained" disabled={!agent} onClick={()=>action.mutate({path:'assign',data:{agentId:Number(agent)}})}>Assign</Button></Stack>}
+      {user.role==='SUPPORT_AGENT'&&!isOwner&&<Stack spacing={1}>{agentActions.filter(x=>x!=='RESOLVED').map(s=><Button key={s} variant="outlined" onClick={()=>action.mutate({path:'transition',data:{status:s}})}>Move to {s.replaceAll('_',' ')}</Button>)}
         {agentActions.includes('RESOLVED')&&<><TextField multiline minRows={3} label="Final resolution" value={resolution} onChange={e=>setResolution(e.target.value)}/><Button color="success" variant="contained" disabled={!resolution.trim()} onClick={()=>action.mutate({path:'transition',data:{status:'RESOLVED',resolution}})}>Resolve ticket</Button></>}</Stack>}
-      {user.role==='EMPLOYEE'&&t.status==='RESOLVED'&&<Stack spacing={1}><Button color="success" variant="contained" onClick={()=>action.mutate({path:'transition',data:{status:'CLOSED'}})}>Close ticket</Button><Button onClick={()=>action.mutate({path:'transition',data:{status:'ASSIGNED'}})}>Reopen</Button></Stack>}
+      {(user.role==='EMPLOYEE'||isOwner)&&t.status==='RESOLVED'&&<Stack spacing={1}><Button color="success" variant="contained" onClick={()=>action.mutate({path:'transition',data:{status:'CLOSED'}})}>Close ticket</Button><Button onClick={()=>action.mutate({path:'transition',data:{status:'ASSIGNED'}})}>Reopen</Button></Stack>}
       <Divider sx={{my:2}}/><Typography variant="h6">Attachments</Typography>{t.attachments.map(a=><Button key={a.id} onClick={()=>download(a)}>{a.originalName}</Button>)}
       {t.status!=='CLOSED'&&<Button component="label" variant="outlined" fullWidth sx={{mt:1}}>Upload file<input hidden type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt" onChange={upload}/></Button>}
       <Divider sx={{my:2}}/><Typography variant="h6">History</Typography>{t.history.map((h,i)=><Typography key={i} variant="body2" mt={1}>{h.from||'NEW'} → {h.to}<br/><Typography component="span" variant="caption">{h.changedBy} · {new Date(h.changedAt).toLocaleString()}</Typography></Typography>)}
