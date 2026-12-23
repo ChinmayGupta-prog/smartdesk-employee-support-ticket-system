@@ -143,6 +143,7 @@ Demo accounts are created only when the `dev` profile is active: `employee@smart
 | `JWT_SECRET` | none (required) | HMAC signing secret, at least 32 bytes; the app will not start without it unless the `dev` profile is active |
 | `SPRING_PROFILES_ACTIVE` | empty | Set to `dev` locally for demo accounts and a dev secret |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
+| `RATE_LIMIT_MAX_FAILURES` / `RATE_LIMIT_WINDOW_MINUTES` | `5` / `15` | Failed login or activation attempts allowed per account, and the time window in minutes |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
 | `UPLOAD_DIR` | `./uploads` | Attachment directory |
 | `PORT` | `8080` | API port |
