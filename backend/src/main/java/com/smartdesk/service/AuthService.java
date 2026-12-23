@@ -15,21 +15,30 @@ import java.util.*;
 public class AuthService {
   private final UserRepository users; private final RefreshTokenRepository tokens; private final PasswordEncoder encoder;
   private final JwtService jwt; private final long refreshDays; private final SecureRandom random=new SecureRandom();
-  public AuthService(UserRepository u,RefreshTokenRepository t,PasswordEncoder e,JwtService j,@Value("${app.refresh-days}") long d){
-    users=u;tokens=t;encoder=e;jwt=j;refreshDays=d;
+  private final AttemptLimiter limiter;
+  public AuthService(UserRepository u,RefreshTokenRepository t,PasswordEncoder e,JwtService j,@Value("${app.refresh-days}") long d,AttemptLimiter l){
+    users=u;tokens=t;encoder=e;jwt=j;refreshDays=d;limiter=l;
   }
   @Transactional public AuthResponse login(LoginRequest r){
-    User u=users.findByEmailIgnoreCase(r.email().trim()).orElseThrow(()->new BadCredentialsException("Invalid email or password"));
-    if(!u.active||!encoder.matches(r.password(),u.passwordHash)) throw new BadCredentialsException("Invalid email or password");
+    String key="login:"+r.email().trim().toLowerCase();
+    limiter.check(key);
+    User u=users.findByEmailIgnoreCase(r.email().trim()).orElse(null);
+    if(u==null||!u.active||!encoder.matches(r.password(),u.passwordHash)){
+      limiter.failure(key); throw new BadCredentialsException("Invalid email or password");
+    }
+    limiter.success(key);
     return session(u);
   }
   @Transactional public AuthResponse activate(ActivateRequest r){
     if(!r.password().equals(r.confirmPassword()))throw new IllegalArgumentException("Passwords do not match");
-    User u=users.findByEmployeeIdAndEmailIgnoreCase(r.employeeId().trim(),r.email().trim())
-      .orElseThrow(()->new BadCredentialsException("Invalid or expired activation details"));
-    if(u.accountState!=AccountState.PENDING_ACTIVATION||u.activationCodeExpiresAt==null||
-      u.activationCodeExpiresAt.isBefore(Instant.now())||!activationCodeMatches(r.activationCode().trim(),u.activationCodeHash))
-      throw new BadCredentialsException("Invalid or expired activation details");
+    String key="activate:"+r.employeeId().trim().toLowerCase()+"|"+r.email().trim().toLowerCase();
+    limiter.check(key);
+    User u=users.findByEmployeeIdAndEmailIgnoreCase(r.employeeId().trim(),r.email().trim()).orElse(null);
+    if(u==null||u.accountState!=AccountState.PENDING_ACTIVATION||u.activationCodeExpiresAt==null||
+      u.activationCodeExpiresAt.isBefore(Instant.now())||!activationCodeMatches(r.activationCode().trim(),u.activationCodeHash)){
+      limiter.failure(key); throw new BadCredentialsException("Invalid or expired activation details");
+    }
+    limiter.success(key);
     u.completeActivation(encoder.encode(r.password()));
     return session(u);
   }

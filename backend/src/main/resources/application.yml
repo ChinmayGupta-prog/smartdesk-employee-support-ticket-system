@@ -20,4 +20,7 @@ app:
   access-minutes: ${JWT_ACCESS_MINUTES:15}
   refresh-days: ${JWT_REFRESH_DAYS:7}
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  rate-limit:
+    max-failures: ${RATE_LIMIT_MAX_FAILURES:5}
+    window-minutes: ${RATE_LIMIT_WINDOW_MINUTES:15}
   upload-dir: ${UPLOAD_DIR:./uploads}

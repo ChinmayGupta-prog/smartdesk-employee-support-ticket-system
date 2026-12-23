@@ -27,6 +27,11 @@ class ApiExceptionHandler {
   ResponseEntity<ErrorBody> denied(Exception e){return body(HttpStatus.FORBIDDEN,"Access denied",Map.of());}
   @ExceptionHandler(AuthenticationException.class)
   ResponseEntity<ErrorBody> unauthenticated(Exception e){return body(HttpStatus.UNAUTHORIZED,"Invalid email or password",Map.of());}
+  @ExceptionHandler(TooManyAttemptsException.class)
+  ResponseEntity<ErrorBody> tooMany(TooManyAttemptsException e){
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER,String.valueOf(e.getRetryAfterSeconds()))
+      .body(new ErrorBody(Instant.now(),429,HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),e.getMessage(),Map.of()));
+  }
   private ResponseEntity<ErrorBody> body(HttpStatus s,String m,Map<String,String> f){
     return ResponseEntity.status(s).body(new ErrorBody(Instant.now(),s.value(),s.getReasonPhrase(),m,f));
   }
