@@ -59,7 +59,7 @@ public class TicketService {
     Ticket t=find(id);
     if(t.status==TicketStatus.RESOLVED||t.status==TicketStatus.CLOSED)
       throw new IllegalArgumentException("Resolved or closed tickets cannot be assigned");
-    User agent=users.findById(agentId).filter(u->u.role==Role.SUPPORT_AGENT&&u.active)
+    User agent=users.findById(agentId).filter(u->u.getRole()==Role.SUPPORT_AGENT&&u.isActive())
       .orElseThrow(()->new IllegalArgumentException("Active support agent not found"));
     TicketStatus old=t.status;t.assignedAgent=agent;t.status=TicketStatus.ASSIGNED;t.updatedAt=Instant.now();
     assignments.save(new AssignmentHistory(t,agent,admin));statuses.save(new StatusHistory(t,old,t.status,admin));
@@ -110,8 +110,8 @@ public class TicketService {
   }
   public void authorize(Ticket t){
     User u=current();
-    if(u.role==Role.EMPLOYEE&&!t.getEmployee().getId().equals(u.getId()))throw new AccessDeniedException("Access denied");
-    if(u.role==Role.SUPPORT_AGENT&&(t.getAssignedAgent()==null||!t.getAssignedAgent().getId().equals(u.getId())))throw new AccessDeniedException("Access denied");
+    if(u.getRole()==Role.EMPLOYEE&&!t.getEmployee().getId().equals(u.getId()))throw new AccessDeniedException("Access denied");
+    if(u.getRole()==Role.SUPPORT_AGENT&&(t.getAssignedAgent()==null||!t.getAssignedAgent().getId().equals(u.getId())))throw new AccessDeniedException("Access denied");
   }
   private void notifyOther(Ticket t,User actor,String msg){
     if(!t.employee.getId().equals(actor.getId()))notifications.save(new Notification(t.employee,t,msg));
