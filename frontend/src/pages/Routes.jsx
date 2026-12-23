@@ -129,13 +129,14 @@ function NewTicket(){
 
 function TicketDetail(){
   const {id}=useParams(),user=currentUser(),qc=useQueryClient(),[body,setBody]=useState(''),[resolution,setResolution]=useState(''),[agent,setAgent]=useState(''),[error,setError]=useState('')
-  const {data:t,isLoading}=useQuery({queryKey:['ticket',user.id,id],queryFn:()=>api.get(`/tickets/${id}`).then(r=>r.data)})
+  const {data:t,isLoading,isError,error:loadError,refetch}=useQuery({queryKey:['ticket',user.id,id],queryFn:()=>api.get(`/tickets/${id}`).then(r=>r.data)})
   const {data:agents=[]}=useQuery({queryKey:['agents'],queryFn:()=>api.get('/users/agents').then(r=>r.data),enabled:user.role==='ADMIN'})
   const action=useMutation({mutationFn:({path,data})=>api.post(`/tickets/${id}/${path}`,data).then(r=>r.data),
     onSuccess:()=>{setBody('');setResolution('');setError('');qc.invalidateQueries({queryKey:['ticket']});qc.invalidateQueries({queryKey:['tickets']})},onError:e=>setError(errorMessage(e))})
   const upload=async e=>{const file=e.target.files[0];if(!file)return;const data=new FormData();data.append('file',file);try{await api.post(`/tickets/${id}/attachments`,data);qc.invalidateQueries({queryKey:['ticket']})}catch(ex){setError(errorMessage(ex))}}
   const download=async a=>{try{const r=await api.get(`/attachments/${a.id}`,{responseType:'blob'});const url=URL.createObjectURL(r.data),link=document.createElement('a');link.href=url;link.download=a.originalName;link.click();URL.revokeObjectURL(url)}catch(ex){setError(errorMessage(ex))}}
   if(isLoading)return <Shell><CircularProgress/></Shell>
+  if(isError||!t)return <Shell><Alert severity="error" action={<Button color="inherit" onClick={()=>refetch()}>Retry</Button>}>{loadError?errorMessage(loadError):'Ticket could not be loaded'}</Alert><Button component={Link} to="/tickets" sx={{mt:2}}>Back to tickets</Button></Shell>
   const agentActions=(t.status==='ASSIGNED'||(t.status==='OPEN'&&t.assignedAgent?.id===user.id))?['IN_PROGRESS']:t.status==='IN_PROGRESS'?['WAITING_FOR_EMPLOYEE','RESOLVED']:t.status==='WAITING_FOR_EMPLOYEE'?['IN_PROGRESS','RESOLVED']:[]
   return <Shell><Stack direction={{xs:'column',md:'row'}} spacing={3}>
     <Box flex={1} minWidth={0}><Stack direction="row" spacing={1} alignItems="center"><Typography variant="overline">{t.ticketNumber}</Typography><Chip size="small" label={t.priority}/><Chip size="small" color="primary" label={t.status.replaceAll('_',' ')}/></Stack>

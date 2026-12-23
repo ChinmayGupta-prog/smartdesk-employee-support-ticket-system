@@ -75,3 +75,12 @@ describe('pagination and search',()=>{
     expect(screen.queryByText('No notifications on this page.')).not.toBeInTheDocument()
   })
 })
+
+describe('ticket detail errors',()=>{
+  it('shows an error message instead of a blank page when the ticket cannot be loaded',async()=>{
+    api.get.mockRejectedValue(new Error('not found'))
+    mount(<MemoryRouter initialEntries={['/tickets/999']}><App/></MemoryRouter>)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed')
+    expect(screen.getByRole('link',{name:'Back to tickets'})).toHaveAttribute('href','/tickets')
+  })
+})
