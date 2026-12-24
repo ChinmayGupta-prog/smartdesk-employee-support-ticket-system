@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import {MemoryRouter} from 'react-router-dom'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
@@ -140,5 +140,148 @@ describe('promoted agent and their own tickets',()=>{
     mount(<MemoryRouter initialEntries={['/agent/dashboard']}><App/></MemoryRouter>)
     expect(await screen.findByText('Assigned')).toBeInTheDocument()
     expect(screen.queryByText('Assigned to me')).not.toBeInTheDocument()
+  })
+})
+
+// ---- Bug 10: one request per click ----
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
+// Two clicks inside one act(): React cannot re-render in between, so only a synchronous guard can stop the second one.
+const fastDoubleClick=async button=>{
+  act(()=>{button.click();button.click()})
+  // React Query starts the request a moment later, so wait before counting.
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30))})
+}
+
+describe('ticket page buttons send one request',()=>{
+  const creator={id:5,fullName:'Creator'},agentUser={id:6,fullName:'Other Agent'}
+  const ticket=(over={})=>({id:7,ticketNumber:'SD-7',title:'Printer',description:'Offline',priority:'MEDIUM',status:'OPEN',category:'IT',
+    employee:creator,assignedAgent:null,resolution:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',comments:[],attachments:[],history:[],...over})
+  const open=(user,t)=>{
+    sessionStorage.setItem('user',JSON.stringify(user))
+    api.get.mockImplementation(path=>Promise.resolve({data:path==='/users/agents'?[agentUser]:t}))
+    mount(<MemoryRouter initialEntries={['/tickets/7']}><App/></MemoryRouter>)
+  }
+  const employee={id:5,role:'EMPLOYEE',fullName:'Creator'}
+
+  it('sends a comment once when Send is double-clicked quickly',async()=>{
+    open(employee,ticket());const d=deferred();api.post.mockReturnValue(d.promise)
+    fireEvent.change(await screen.findByLabelText('Add a comment'),{target:{value:'Any update?'}})
+    await fastDoubleClick(screen.getByRole('button',{name:'Send'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+    await act(async()=>{d.resolve({data:ticket()})})
+  })
+
+  it('disables the buttons while a request runs, re-enables them after a failure and keeps the typed comment',async()=>{
+    open(employee,ticket());const d=deferred();api.post.mockReturnValueOnce(d.promise)
+    const box=await screen.findByLabelText('Add a comment')
+    fireEvent.change(box,{target:{value:'Any update?'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeDisabled())
+    expect(screen.getByText('Upload file').closest('label')).toHaveAttribute('aria-disabled','true')
+    await act(async()=>{d.reject(new Error('boom'))})
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed')
+    expect(box).toHaveValue('Any update?')
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeEnabled())
+    api.post.mockResolvedValueOnce({data:ticket()})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledTimes(2))
+  })
+
+  it('assigns once when Assign is double-clicked quickly',async()=>{
+    open({id:1,role:'ADMIN',fullName:'QA Admin'},ticket());api.post.mockReturnValue(new Promise(()=>{}))
+    fireEvent.mouseDown(await screen.findByRole('combobox'))
+    fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option',{name:'Other Agent'}))
+    await fastDoubleClick(screen.getByRole('button',{name:'Assign'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves to the next status once when "Move to…" is double-clicked quickly',async()=>{
+    open({id:6,role:'SUPPORT_AGENT',fullName:'Other Agent'},ticket({status:'ASSIGNED',assignedAgent:agentUser}));api.post.mockReturnValue(new Promise(()=>{}))
+    await fastDoubleClick(await screen.findByRole('button',{name:'Move to IN PROGRESS'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('resolves once when "Resolve ticket" is double-clicked quickly',async()=>{
+    open({id:6,role:'SUPPORT_AGENT',fullName:'Other Agent'},ticket({status:'IN_PROGRESS',assignedAgent:agentUser}));api.post.mockReturnValue(new Promise(()=>{}))
+    fireEvent.change(await screen.findByLabelText('Final resolution'),{target:{value:'Fixed'}})
+    await fastDoubleClick(screen.getByRole('button',{name:'Resolve ticket'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Close ticket','Reopen'])('sends once when "%s" is double-clicked quickly',async name=>{
+    open(employee,ticket({status:'RESOLVED',assignedAgent:agentUser}));api.post.mockReturnValue(new Promise(()=>{}))
+    await fastDoubleClick(await screen.findByRole('button',{name}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  describe('upload',()=>{
+    const pick=input=>{
+      const setter=vi.fn();Object.defineProperty(input,'value',{configurable:true,get:()=>'C:\\fakepath\\a.txt',set:setter})
+      fireEvent.change(input,{target:{files:[new File(['x'],'a.txt',{type:'text/plain'})]}})
+      return setter
+    }
+    it('uploads once even if the change event fires twice quickly',async()=>{
+      open(employee,ticket());api.post.mockReturnValue(new Promise(()=>{}))
+      const input=(await screen.findByText('Upload file')).closest('label').querySelector('input')
+      act(()=>{pick(input);pick(input)})
+      await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30))})
+      expect(api.post).toHaveBeenCalledTimes(1)
+    })
+    it('resets the file input after an upload so the same file can be chosen again',async()=>{
+      open(employee,ticket());api.post.mockResolvedValue({data:{}})
+      const input=(await screen.findByText('Upload file')).closest('label').querySelector('input')
+      const setter=pick(input)
+      await waitFor(()=>expect(setter).toHaveBeenCalledWith(''))
+    })
+    it('also resets the file input when the upload fails',async()=>{
+      open(employee,ticket());api.post.mockRejectedValue(new Error('too big'))
+      const input=(await screen.findByText('Upload file')).closest('label').querySelector('input')
+      const setter=pick(input)
+      await waitFor(()=>expect(setter).toHaveBeenCalledWith(''))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Request failed')
+    })
+  })
+})
+
+describe('Users page buttons send one request',()=>{
+  const people=[
+    {id:2,fullName:'Active Employee',role:'EMPLOYEE',accountState:'ACTIVE',active:true,email:'a@example.com',employeeId:'E-2',department:'IT'},
+    {id:3,fullName:'Pending Person',role:'EMPLOYEE',accountState:'PENDING_ACTIVATION',active:false,email:'p@example.com',employeeId:'E-3',department:'IT'}]
+  beforeEach(()=>{
+    vi.spyOn(window,'confirm').mockReturnValue(true)
+    api.get.mockImplementation(path=>Promise.resolve({data:path==='/admin-transfers'?[]:{totalPages:1,content:people}}))
+    mount(<MemoryRouter initialEntries={['/admin/users']}><App/></MemoryRouter>)
+  })
+
+  it('disables Disable once, sends one request, and enables it again after a failure',async()=>{
+    const d=deferred();api.patch.mockReturnValueOnce(d.promise)
+    const button=await screen.findByRole('button',{name:'Disable'})
+    await fastDoubleClick(button)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Disable'})).toBeDisabled())
+    expect(screen.getByRole('button',{name:'Promote'})).toBeDisabled()
+    expect(screen.getByRole('button',{name:'New code'})).toBeDisabled()
+    await act(async()=>{d.reject(new Error('boom'))})
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed')
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Disable'})).toBeEnabled())
+  })
+
+  it('promotes once when Promote is double-clicked quickly',async()=>{
+    api.patch.mockReturnValue(new Promise(()=>{}))
+    await fastDoubleClick(await screen.findByRole('button',{name:'Promote'}))
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('requests a new code once when New code is double-clicked quickly',async()=>{
+    api.post.mockReturnValue(new Promise(()=>{}))
+    await fastDoubleClick(await screen.findByRole('button',{name:'New code'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates once when Create is double-clicked quickly',async()=>{
+    api.post.mockReturnValue(new Promise(()=>{}))
+    fireEvent.click(await screen.findByRole('button',{name:'Create employee'}))
+    await fastDoubleClick(await screen.findByRole('button',{name:'Create'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
   })
 })

@@ -7,6 +7,7 @@ import {
   MenuItem,Pagination,Paper,Select,Stack,Table,TableBody,TableCell,TableContainer,TableHead,
   TableRow,TextField,Typography
 } from '@mui/material'
+import {useSingleFlight} from '../api/singleFlight'
 import Add from '@mui/icons-material/Add'
 import Visibility from '@mui/icons-material/Visibility'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
@@ -128,12 +129,15 @@ function NewTicket(){
 }
 
 function TicketDetail(){
-  const {id}=useParams(),user=currentUser(),qc=useQueryClient(),[body,setBody]=useState(''),[resolution,setResolution]=useState(''),[agent,setAgent]=useState(''),[error,setError]=useState('')
+  const {id}=useParams(),user=currentUser(),qc=useQueryClient(),[body,setBody]=useState(''),[resolution,setResolution]=useState(''),[agent,setAgent]=useState(''),[error,setError]=useState(''),lock=useSingleFlight()
   const {data:t,isLoading,isError,error:loadError,refetch}=useQuery({queryKey:['ticket',user.id,id],queryFn:()=>api.get(`/tickets/${id}`).then(r=>r.data)})
   const {data:agents=[]}=useQuery({queryKey:['agents'],queryFn:()=>api.get('/users/agents').then(r=>r.data),enabled:user.role==='ADMIN'})
   const action=useMutation({mutationFn:({path,data})=>api.post(`/tickets/${id}/${path}`,data).then(r=>r.data),
     onSuccess:()=>{setBody('');setResolution('');setError('');qc.invalidateQueries({queryKey:['ticket']});qc.invalidateQueries({queryKey:['tickets']})},onError:e=>setError(errorMessage(e))})
-  const upload=async e=>{const file=e.target.files[0];if(!file)return;const data=new FormData();data.append('file',file);try{await api.post(`/tickets/${id}/attachments`,data);qc.invalidateQueries({queryKey:['ticket']})}catch(ex){setError(errorMessage(ex))}}
+  // Errors are shown by the mutation's onError, so the rejection is swallowed here; the lock is released either way.
+  const send=vars=>lock.run(()=>action.mutateAsync(vars).catch(()=>{}))
+  const upload=e=>{const input=e.target,file=input.files[0];if(!file)return;const data=new FormData();data.append('file',file)
+    lock.run(async()=>{try{await api.post(`/tickets/${id}/attachments`,data);qc.invalidateQueries({queryKey:['ticket']})}catch(ex){setError(errorMessage(ex))}finally{input.value=''}})}
   const download=async a=>{try{const r=await api.get(`/attachments/${a.id}`,{responseType:'blob'});const url=URL.createObjectURL(r.data),link=document.createElement('a');link.href=url;link.download=a.originalName;link.click();URL.revokeObjectURL(url)}catch(ex){setError(errorMessage(ex))}}
   if(isLoading)return <Shell><CircularProgress/></Shell>
   if(isError||!t)return <Shell><Alert severity="error" action={<Button color="inherit" onClick={()=>refetch()}>Retry</Button>}>{loadError?errorMessage(loadError):'Ticket could not be loaded'}</Alert><Button component={Link} to="/tickets" sx={{mt:2}}>Back to tickets</Button></Shell>
@@ -146,16 +150,16 @@ function TicketDetail(){
       <Paper sx={{p:3,my:3}}><Typography sx={{whiteSpace:'pre-wrap'}}>{t.description}</Typography></Paper>
       {t.resolution&&<Alert severity="success" sx={{mb:3}}><b>Resolution:</b> {t.resolution}</Alert>}
       <Typography variant="h5" mb={2}>Conversation</Typography><Stack spacing={2}>{t.comments.map(c=><Paper key={c.id} sx={{p:2}}><Stack direction="row" justifyContent="space-between"><b>{c.author.fullName}</b><Typography variant="caption">{new Date(c.createdAt).toLocaleString()}</Typography></Stack><Typography mt={1} sx={{whiteSpace:'pre-wrap'}}>{c.body}</Typography></Paper>)}</Stack>
-      {t.status!=='CLOSED'&&<Stack direction="row" spacing={1} mt={2}><TextField fullWidth size="small" label="Add a comment" value={body} onChange={e=>setBody(e.target.value)}/><Button variant="contained" disabled={!body.trim()} onClick={()=>action.mutate({path:'comments',data:{body}})}>Send</Button></Stack>}
+      {t.status!=='CLOSED'&&<Stack direction="row" spacing={1} mt={2}><TextField fullWidth size="small" label="Add a comment" value={body} onChange={e=>setBody(e.target.value)}/><Button variant="contained" disabled={!body.trim()||lock.busy} onClick={()=>send({path:'comments',data:{body}})}>Send</Button></Stack>}
     </Box>
     <Box sx={{width:{xs:'100%',md:330}}}><Paper sx={{p:2}}><Typography variant="h6">Actions</Typography><Divider sx={{my:2}}/>
       <Typography variant="body2" color="text.secondary">Assigned agent</Typography><Typography mb={2}>{t.assignedAgent?.fullName||'Unassigned'}</Typography>
-      {user.role==='ADMIN'&&<Stack spacing={1}>{t.assignedAgent?.id===t.employee.id&&<Alert severity="warning">This ticket is assigned to the person who created it. Please reassign it to another agent.</Alert>}<FormControl size="small" fullWidth><InputLabel>Support agent</InputLabel><Select label="Support agent" value={agent} onChange={e=>setAgent(e.target.value)}>{agents.filter(a=>a.id!==t.employee.id).map(a=><MenuItem key={a.id} value={a.id}>{a.fullName}</MenuItem>)}</Select></FormControl><Button variant="contained" disabled={!agent} onClick={()=>action.mutate({path:'assign',data:{agentId:Number(agent)}})}>Assign</Button></Stack>}
-      {user.role==='SUPPORT_AGENT'&&!isOwner&&<Stack spacing={1}>{agentActions.filter(x=>x!=='RESOLVED').map(s=><Button key={s} variant="outlined" onClick={()=>action.mutate({path:'transition',data:{status:s}})}>Move to {s.replaceAll('_',' ')}</Button>)}
-        {agentActions.includes('RESOLVED')&&<><TextField multiline minRows={3} label="Final resolution" value={resolution} onChange={e=>setResolution(e.target.value)}/><Button color="success" variant="contained" disabled={!resolution.trim()} onClick={()=>action.mutate({path:'transition',data:{status:'RESOLVED',resolution}})}>Resolve ticket</Button></>}</Stack>}
-      {(user.role==='EMPLOYEE'||isOwner)&&t.status==='RESOLVED'&&<Stack spacing={1}><Button color="success" variant="contained" onClick={()=>action.mutate({path:'transition',data:{status:'CLOSED'}})}>Close ticket</Button><Button onClick={()=>action.mutate({path:'transition',data:{status:'ASSIGNED'}})}>Reopen</Button></Stack>}
+      {user.role==='ADMIN'&&<Stack spacing={1}>{t.assignedAgent?.id===t.employee.id&&<Alert severity="warning">This ticket is assigned to the person who created it. Please reassign it to another agent.</Alert>}<FormControl size="small" fullWidth><InputLabel>Support agent</InputLabel><Select label="Support agent" value={agent} onChange={e=>setAgent(e.target.value)}>{agents.filter(a=>a.id!==t.employee.id).map(a=><MenuItem key={a.id} value={a.id}>{a.fullName}</MenuItem>)}</Select></FormControl><Button variant="contained" disabled={!agent||lock.busy} onClick={()=>send({path:'assign',data:{agentId:Number(agent)}})}>Assign</Button></Stack>}
+      {user.role==='SUPPORT_AGENT'&&!isOwner&&<Stack spacing={1}>{agentActions.filter(x=>x!=='RESOLVED').map(s=><Button key={s} variant="outlined" disabled={lock.busy} onClick={()=>send({path:'transition',data:{status:s}})}>Move to {s.replaceAll('_',' ')}</Button>)}
+        {agentActions.includes('RESOLVED')&&<><TextField multiline minRows={3} label="Final resolution" value={resolution} onChange={e=>setResolution(e.target.value)}/><Button color="success" variant="contained" disabled={!resolution.trim()||lock.busy} onClick={()=>send({path:'transition',data:{status:'RESOLVED',resolution}})}>Resolve ticket</Button></>}</Stack>}
+      {(user.role==='EMPLOYEE'||isOwner)&&t.status==='RESOLVED'&&<Stack spacing={1}><Button color="success" variant="contained" disabled={lock.busy} onClick={()=>send({path:'transition',data:{status:'CLOSED'}})}>Close ticket</Button><Button disabled={lock.busy} onClick={()=>send({path:'transition',data:{status:'ASSIGNED'}})}>Reopen</Button></Stack>}
       <Divider sx={{my:2}}/><Typography variant="h6">Attachments</Typography>{t.attachments.map(a=><Button key={a.id} onClick={()=>download(a)}>{a.originalName}</Button>)}
-      {t.status!=='CLOSED'&&<Button component="label" variant="outlined" fullWidth sx={{mt:1}}>Upload file<input hidden type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt" onChange={upload}/></Button>}
+      {t.status!=='CLOSED'&&<Button component="label" variant="outlined" fullWidth disabled={lock.busy} sx={{mt:1}}>Upload file<input hidden disabled={lock.busy} type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.txt" onChange={upload}/></Button>}
       <Divider sx={{my:2}}/><Typography variant="h6">History</Typography>{t.history.map((h,i)=><Typography key={i} variant="body2" mt={1}>{h.from||'NEW'} → {h.to}<br/><Typography component="span" variant="caption">{h.changedBy} · {new Date(h.changedAt).toLocaleString()}</Typography></Typography>)}
     </Paper></Box>
   </Stack></Shell>
@@ -164,7 +168,7 @@ function TicketDetail(){
 function UsersPage(){
   const qc=useQueryClient(),nav=useNavigate(),current=currentUser(),[open,setOpen]=useState(false),[successor,setSuccessor]=useState(null),[credentials,setCredentials]=useState(null)
   const [mode,setMode]=useState('EMPLOYEE'),[form,setForm]=useState({fullName:'',employeeId:'',department:'',email:'',password:''}),[error,setError]=useState('')
-  const [page,setPage]=useState(1)
+  const [page,setPage]=useState(1),lock=useSingleFlight()
   const {data,isLoading,isError,error:loadError}=useQuery({queryKey:['users',current.id,page],queryFn:()=>api.get('/users',{params:{page:page-1,size:20,sort:['fullName,asc','id,asc']}}).then(r=>r.data)})
   const {data:transfers=[]}=useQuery({queryKey:['admin-transfers'],queryFn:()=>api.get('/admin-transfers').then(r=>r.data)})
   const create=useMutation({mutationFn:()=>mode==='ADMIN'?api.post('/users',{...form,department:null,role:'ADMIN'}).then(r=>r.data):api.post('/users/provision',{fullName:form.fullName,email:form.email,department:form.department,role:mode}).then(r=>r.data),
@@ -174,11 +178,13 @@ function UsersPage(){
   const toggle=useMutation({mutationFn:u=>api.patch(`/users/${u.id}/active`,{active:!u.active}),onSuccess:()=>qc.invalidateQueries({queryKey:['users']}),onError:e=>setError(errorMessage(e))})
   const transfer=useMutation({mutationFn:()=>api.post('/admin-transfers',{successorAdministratorId:successor.id}),
     onSuccess:()=>clearSessionAndShowLogin(),onError:e=>{setError(errorMessage(e));setSuccessor(null)}})
+  // Errors are shown by each mutation's onError; the lock is released either way.
+  const send=(mutation,value)=>lock.run(()=>mutation.mutateAsync(value).catch(()=>{}))
   const status=u=>u.role==='ADMIN'?(u.administratorState==='ACTIVE'?['Active','success']:u.administratorState==='PENDING'?['Pending handover','warning']:['Former administrator','default']):(u.accountState==='PENDING_ACTIVATION'?['Pending activation','warning']:u.accountState==='ACTIVE'?['Active','success']:['Disabled','default'])
   const beginCreate=role=>{setMode(role);setForm({fullName:'',employeeId:'',department:'',email:'',password:''});setError('');setOpen(true)}
   return <Shell><Stack direction={{xs:'column',md:'row'}} spacing={1} justifyContent="space-between" mb={3}><Typography variant="h4">User management</Typography><Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" startIcon={<Add/>} onClick={()=>beginCreate('EMPLOYEE')}>Create employee</Button><Button variant="outlined" onClick={()=>beginCreate('SUPPORT_AGENT')}>Create support agent</Button><Button variant="outlined" onClick={()=>beginCreate('ADMIN')}>Create administrator</Button></Stack></Stack>
     {error&&<Alert severity="error" sx={{mb:2}} onClose={()=>setError('')}>{error}</Alert>}
-    <TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>Name</TableCell><TableCell>Employee ID</TableCell><TableCell>Department</TableCell><TableCell>Role</TableCell><TableCell>Status</TableCell><TableCell/></TableRow></TableHead><TableBody>{data?.content?.map(u=>{const [label,color]=status(u);return <TableRow key={u.id}><TableCell>{u.fullName}<br/><Typography variant="caption">{u.email}</Typography></TableCell><TableCell>{u.employeeId}</TableCell><TableCell>{u.role==='ADMIN'?'Not applicable':u.department}</TableCell><TableCell>{u.role.replace('_',' ')}</TableCell><TableCell><Chip size="small" color={color} label={label}/></TableCell><TableCell>{u.role==='ADMIN'?(u.administratorState==='PENDING'?<Button color="warning" onClick={()=>setSuccessor(u)}>Transfer control</Button>:u.id===current.id?<Typography variant="caption">Current administrator</Typography>:null):<Stack direction="row">{u.accountState==='PENDING_ACTIVATION'?<Button onClick={()=>regenerate.mutate(u.id)}>New code</Button>:<Button onClick={()=>toggle.mutate(u)}>{u.active?'Disable':'Activate'}</Button>}{u.role==='EMPLOYEE'&&u.accountState==='ACTIVE'&&<Button color="secondary" onClick={()=>window.confirm(`Promote ${u.fullName} to support agent?`)&&promote.mutate(u.id)}>Promote</Button>}</Stack>}</TableCell></TableRow>})}</TableBody></Table></TableContainer>
+    <TableContainer component={Paper}><Table><TableHead><TableRow><TableCell>Name</TableCell><TableCell>Employee ID</TableCell><TableCell>Department</TableCell><TableCell>Role</TableCell><TableCell>Status</TableCell><TableCell/></TableRow></TableHead><TableBody>{data?.content?.map(u=>{const [label,color]=status(u);return <TableRow key={u.id}><TableCell>{u.fullName}<br/><Typography variant="caption">{u.email}</Typography></TableCell><TableCell>{u.employeeId}</TableCell><TableCell>{u.role==='ADMIN'?'Not applicable':u.department}</TableCell><TableCell>{u.role.replace('_',' ')}</TableCell><TableCell><Chip size="small" color={color} label={label}/></TableCell><TableCell>{u.role==='ADMIN'?(u.administratorState==='PENDING'?<Button color="warning" onClick={()=>setSuccessor(u)}>Transfer control</Button>:u.id===current.id?<Typography variant="caption">Current administrator</Typography>:null):<Stack direction="row">{u.accountState==='PENDING_ACTIVATION'?<Button disabled={lock.busy} onClick={()=>send(regenerate,u.id)}>New code</Button>:<Button disabled={lock.busy} onClick={()=>send(toggle,u)}>{u.active?'Disable':'Activate'}</Button>}{u.role==='EMPLOYEE'&&u.accountState==='ACTIVE'&&<Button color="secondary" disabled={lock.busy} onClick={()=>window.confirm(`Promote ${u.fullName} to support agent?`)&&send(promote,u.id)}>Promote</Button>}</Stack>}</TableCell></TableRow>})}</TableBody></Table></TableContainer>
     {isLoading&&<CircularProgress aria-label="Loading users"/>}
     {isError&&<Alert severity="error">{errorMessage(loadError)}</Alert>}
     {data?.totalPages>1&&<Pagination aria-label="User pages" sx={{mt:3}} count={data.totalPages} page={page} onChange={(_,value)=>setPage(value)}/>}
@@ -192,7 +198,7 @@ function UsersPage(){
       {mode!=='ADMIN'&&<TextField required label="Department" value={form.department} onChange={e=>setForm({...form,department:e.target.value})}/>}
       <TextField required label="Email" type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/>
       {mode==='ADMIN'&&<TextField required label="Password" type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/>}
-    </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" onClick={()=>create.mutate()}>Create</Button></DialogActions></Dialog>
+    </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={lock.busy} onClick={()=>send(create)}>Create</Button></DialogActions></Dialog>
     <Dialog open={Boolean(successor)} onClose={()=>!transfer.isPending&&setSuccessor(null)} fullWidth maxWidth="sm">
       <DialogTitle>Transfer administrator control?</DialogTitle><DialogContent><Alert severity="warning" sx={{mb:2}}>This action immediately ends your administrator access and signs you out.</Alert>
         <Typography>Control will transfer from <b>{current.fullName}</b> to <b>{successor?.fullName}</b>. All tickets and audit history will remain unchanged.</Typography>
