@@ -6,7 +6,7 @@ SmartDesk is a full-stack, role-based help-desk application for raising, assigni
 
 | Layer | Technology |
 | --- | --- |
-| Backend | Java 21, Spring Boot 3.3, Spring Web, Spring Data JPA |
+| Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA |
 | Security | Spring Security, BCrypt, JJWT access tokens, rotating opaque refresh tokens |
 | Database | PostgreSQL 16, Flyway |
 | Frontend | React 18, Vite, Material UI, TanStack Query, Axios |
@@ -134,6 +134,10 @@ Run backend tests with `cd backend && mvn test`; build the UI with `cd frontend 
 
 Demo accounts are created only when the `dev` profile is active: `employee@smartdesk.local`, `agent@smartdesk.local`, and `admin@smartdesk.local`, all with password `SmartDesk@123`. They are never created in any other profile, so never run production with `dev`.
 
+### First administrator on a real server
+
+A new server has no users, and only an administrator can create them. Start with an empty database (not one that was used with `dev`, because the demo accounts would still be in it) and set `ADMIN_EMAIL` and a private `ADMIN_PASSWORD`. The backend creates that administrator at startup if none exists. Sign in, then remove `ADMIN_PASSWORD` from the server settings. The app has no password-change screen yet, so keep the password safe.
+
 ### Environment variables
 
 | Variable | Default | Purpose |
@@ -142,6 +146,7 @@ Demo accounts are created only when the `dev` profile is active: `employee@smart
 | `DB_USERNAME` / `DB_PASSWORD` | `smartdesk` | Database credentials |
 | `JWT_SECRET` | none (required) | HMAC signing secret, at least 32 bytes; the app will not start without it unless the `dev` profile is active |
 | `SPRING_PROFILES_ACTIVE` | empty | Set to `dev` locally for demo accounts and a dev secret |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | empty / empty / `Administrator` | Creates the first administrator on a new server; ignored once one exists and in the `dev` profile |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
 | `RATE_LIMIT_MAX_FAILURES` / `RATE_LIMIT_WINDOW_MINUTES` | `5` / `15` | Failed login or activation attempts allowed per account, and the time window in minutes |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
@@ -150,7 +155,7 @@ Demo accounts are created only when the `dev` profile is active: `employee@smart
 
 ## Automated tests
 
-**105 automated tests passing: 61 backend tests and 44 frontend tests**, verified on 2026-12-30.
+**114 automated tests passing: 67 backend tests and 47 frontend tests**, verified on 2026-12-30.
 
 | Suite | Tests | Coverage |
 | --- | ---: | --- |
@@ -159,6 +164,7 @@ Demo accounts are created only when the `dev` profile is active: `employee@smart
 | AttemptLimitTest | 6 | Login and activation attempt limits |
 | RefreshTokenTest | 2 | Refresh tokens work only once |
 | DisableUserTest | 1 | Disabling an account cancels its sessions |
+| FirstAdminSetupTest | 6 | Creating the first administrator on a new server |
 | SecretsAndProfileTest | 5 | JWT secret checks and demo data only in the dev profile |
 | SecurityConfigCorsTest | 2 | Allowed browser origins |
 | ErrorPageSecurityTest | 2 | Error page access without login |
@@ -172,7 +178,8 @@ Demo accounts are created only when the `dev` profile is active: `employee@smart
 | Shell.test.jsx | 3 | Page layout and phone menu |
 | retry.test.js | 3 | Retry rules for failed requests |
 | errorMessage.test.js | 4 | Field-by-field error messages |
-| **Total** | **105** | |
+| client.test.js | 3 | Session kept while the server restarts, ended when it is refused |
+| **Total** | **114** | |
 
 Run these commands from the repository root (Java 21, Maven, and installed frontend npm dependencies are required):
 
@@ -183,7 +190,7 @@ npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1
 
 Backend tests use mocked repositories; frontend tests use jsdom with mocked API responses. They run without Docker or a database. Workflow tests check returned state, audit records, notification recipients, and absence of side effects after rejected changes. This count excludes manual/live API checks and does not imply end-to-end browser coverage or a measured code-coverage percentage.
 
-Portfolio summary: "Verified SmartDesk with 105 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
+Portfolio summary: "Verified SmartDesk with 114 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
 
 ## Design decisions
 

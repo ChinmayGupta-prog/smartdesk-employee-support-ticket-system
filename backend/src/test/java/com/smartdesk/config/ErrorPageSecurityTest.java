@@ -5,7 +5,7 @@ import com.smartdesk.service.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,8 +21,8 @@ class ErrorPageSecurityTest {
     @org.springframework.web.bind.annotation.GetMapping("/dummy") String ok(){return "ok";}
   }
   @Autowired MockMvc mvc;
-  @MockBean UserRepository users;
-  @MockBean JwtService jwt;
+  @MockitoBean UserRepository users;
+  @MockitoBean JwtService jwt;
 
   // Spring forwards failed requests to /error to build the reply. That page must not demand a login,
   // otherwise every error (400, 404, 413, 500) is turned into a 401.

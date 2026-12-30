@@ -42,6 +42,7 @@ class AttachmentController {
   ResponseEntity<Resource> download(@PathVariable Long id){
     Attachment a=attachments.findById(id).orElseThrow(()->new EntityNotFoundException("Attachment not found"));service.authorize(a.ticket);
     Resource r=new FileSystemResource(root.resolve(a.storedName));
+    if(!r.exists())throw new EntityNotFoundException("This file is no longer available");
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(a.contentType))
       .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(a.originalName).build().toString()).body(r);
   }

@@ -20,6 +20,9 @@ services:
       DB_PASSWORD: smartdesk
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (a random value of at least 32 bytes)}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       FRONTEND_ORIGIN: http://localhost:5173
       UPLOAD_DIR: /data/uploads
     ports: ["8081:8080"]

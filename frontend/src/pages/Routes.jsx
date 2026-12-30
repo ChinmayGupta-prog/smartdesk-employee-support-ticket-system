@@ -141,7 +141,10 @@ function TicketDetail(){
   const send=vars=>lock.run(()=>action.mutateAsync(vars).catch(()=>{}))
   const upload=e=>{const input=e.target,file=input.files[0];if(!file)return;const data=new FormData();data.append('file',file)
     lock.run(async()=>{try{await api.post(`/tickets/${id}/attachments`,data);setError('');qc.invalidateQueries({queryKey:['ticket']})}catch(ex){setError(errorMessage(ex))}finally{input.value=''}})}
-  const download=async a=>{try{const r=await api.get(`/attachments/${a.id}`,{responseType:'blob'});const url=URL.createObjectURL(r.data),link=document.createElement('a');link.href=url;link.download=a.originalName;link.click();URL.revokeObjectURL(url)}catch(ex){setError(errorMessage(ex))}}
+  const download=async a=>{try{const r=await api.get(`/attachments/${a.id}`,{responseType:'blob'});const url=URL.createObjectURL(r.data),link=document.createElement('a');link.href=url;link.download=a.originalName;link.click();URL.revokeObjectURL(url)}catch(ex){
+    // The request asked for a file, so an error answer arrives as a file too. Read it to get its message.
+    if(ex.response?.data instanceof Blob)ex.response.data=await ex.response.data.text().then(JSON.parse).catch(()=>null)
+    setError(errorMessage(ex))}}
   if(isLoading)return <Shell><CircularProgress/></Shell>
   if(isError||!t)return <Shell><Alert severity="error" action={<Button color="inherit" onClick={()=>refetch()}>Retry</Button>}>{loadError?errorMessage(loadError):'Ticket could not be loaded'}</Alert><Button component={Link} to="/tickets" sx={{mt:2}}>Back to tickets</Button></Shell>
   const isOwner=t.employee.id===user.id
