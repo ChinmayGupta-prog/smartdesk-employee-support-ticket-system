@@ -4,6 +4,7 @@ import com.smartdesk.entity.*;
 import com.smartdesk.repository.*;
 import com.smartdesk.service.TicketService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -20,6 +21,9 @@ class TicketAuthorizationTest {
   // Like a Hibernate lazy proxy, this exposes relationships through getters,
   // while directly reading its public fields yields null.
   private final Ticket ticket=mock(Ticket.class);
+
+  // Every ticket has a creator; by default it is someone other than the user under test.
+  @BeforeEach void ticketHasACreator(){when(ticket.getEmployee()).thenReturn(user(99L,Role.EMPLOYEE));}
 
   @AfterEach void clearSecurity(){SecurityContextHolder.clearContext();}
 

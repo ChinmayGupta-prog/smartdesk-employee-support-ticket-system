@@ -36,12 +36,12 @@ class SecurityConfig {
         .accessDeniedHandler((request,response,exception)->response.sendError(HttpStatus.FORBIDDEN.value(),"Access denied")))
       .authorizeHttpRequests(a->a
         .requestMatchers(HttpMethod.OPTIONS,"/**").permitAll()
-        .requestMatchers("/api/v1/auth/**","/v3/api-docs/**","/swagger-ui/**").permitAll()
+        .requestMatchers("/api/v1/auth/**","/v3/api-docs/**","/swagger-ui/**","/error").permitAll()
         .anyRequest().authenticated())
       .addFilterBefore(jwt,UsernamePasswordAuthenticationFilter.class)
       .build();
   }
-  @Bean CorsConfigurationSource cors(@Value("${app.frontend-origin}") String origin){
+  @Bean CorsConfigurationSource corsConfigurationSource(@Value("${app.frontend-origin}") String origin){
     CorsConfiguration c=new CorsConfiguration();
     c.setAllowedOriginPatterns(List.of(origin,"http://localhost:*","http://127.0.0.1:*"));
     c.setAllowedMethods(List.of("GET","POST","PUT","PATCH","DELETE","OPTIONS"));

@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Alert, Box, CircularProgress, Drawer, List, ListItemButton, ListItemText, Pagination, Typography} from '@mui/material'
+import {Alert, Box, CircularProgress, Drawer, List, ListItemButton, ListItemText, Pagination, Toolbar, Typography} from '@mui/material'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import api, {errorMessage} from '../api/client'
 
@@ -19,6 +19,8 @@ export default function NotificationPanel({open, close, userId}) {
   })
 
   return <Drawer anchor="right" open={open} onClose={close}>
+    {/* Empty space as tall as the top bar, which sits above this panel and would hide the heading. */}
+    <Toolbar/>
     <Box sx={{width: {xs: 320, sm: 420}, p: 3}}>
       <Typography variant="h5">Notifications</Typography>
       {isLoading && <CircularProgress aria-label="Loading notifications"/>}

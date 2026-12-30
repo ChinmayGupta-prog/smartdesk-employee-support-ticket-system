@@ -27,6 +27,8 @@ class AttachmentController {
     if(ticket.status==TicketStatus.CLOSED)throw new IllegalArgumentException("Closed tickets are read-only");
     if(file.isEmpty()||file.getSize()>10*1024*1024||!TYPES.contains(file.getContentType()))throw new IllegalArgumentException("Unsupported file or file exceeds 10 MB");
     String original=Paths.get(Objects.requireNonNullElse(file.getOriginalFilename(),"file")).getFileName().toString();
+    // The stored name adds a 37 character prefix and the column holds 255.
+    if(original.length()>200)throw new IllegalArgumentException("The file name is too long. Use 200 characters or fewer");
     int dot=original.lastIndexOf('.');
     String extension=dot<0?"":original.substring(dot+1).toLowerCase(Locale.ROOT);
     if(!EXTENSIONS.contains(extension))throw new IllegalArgumentException("Unsupported file extension");
@@ -40,6 +42,7 @@ class AttachmentController {
   ResponseEntity<Resource> download(@PathVariable Long id){
     Attachment a=attachments.findById(id).orElseThrow(()->new EntityNotFoundException("Attachment not found"));service.authorize(a.ticket);
     Resource r=new FileSystemResource(root.resolve(a.storedName));
+    if(!r.exists())throw new EntityNotFoundException("This file is no longer available");
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(a.contentType))
       .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(a.originalName).build().toString()).body(r);
   }

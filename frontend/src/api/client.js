@@ -17,9 +17,13 @@ api.interceptors.response.use(r=>r,async error=>{
     refreshing??=axios.post(`${api.defaults.baseURL}/auth/refresh`,{refreshToken:sessionStorage.getItem('refreshToken')})
       .then(({data})=>{saveSession(data);return data.accessToken}).finally(()=>{refreshing=null})
     try{request.headers.Authorization=`Bearer ${await refreshing}`;return api(request)}
-    catch{clearSession();window.location.assign('/login')}
+    catch(refreshError){
+      // Only sign out when the server refused the session. If it is restarting or offline, the session may still be good.
+      if(!(refreshError.response?.status<500))return Promise.reject(refreshError)
+      clearSession();window.location.assign('/login')
+    }
   }
   return Promise.reject(error)
 })
-export const errorMessage=e=>e.response?.data?.message||Object.values(e.response?.data?.fields||{})[0]||'Something went wrong'
+export {errorMessage} from './errorMessage'
 export default api

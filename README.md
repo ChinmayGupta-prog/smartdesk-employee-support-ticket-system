@@ -6,7 +6,7 @@ SmartDesk is a full-stack, role-based help-desk application for raising, assigni
 
 | Layer | Technology |
 | --- | --- |
-| Backend | Java 21, Spring Boot 3.3, Spring Web, Spring Data JPA |
+| Backend | Java 21, Spring Boot 3.5, Spring Web, Spring Data JPA |
 | Security | Spring Security, BCrypt, JJWT access tokens, rotating opaque refresh tokens |
 | Database | PostgreSQL 16, Flyway |
 | Frontend | React 18, Vite, Material UI, TanStack Query, Axios |
@@ -97,7 +97,7 @@ Swagger UI: `http://localhost:8081/swagger-ui/index.html` with the Compose stack
 ### Docker Compose
 
 1. Install Docker with Compose.
-2. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a random secret of at least 32 bytes.
+2. Copy `.env.example` to `.env` and replace `JWT_SECRET` with a random secret of at least 32 bytes (for example `openssl rand -base64 48`). Compose refuses to start without it. `.env.example` sets `SPRING_PROFILES_ACTIVE=dev` so demo accounts are created on your machine; remove that line (or leave it empty) for a real server.
 3. Run `docker compose up --build` from the repository root.
 4. Open `http://localhost:5173` (UI) or `http://localhost:8081/swagger-ui/index.html` (API docs).
 
@@ -107,6 +107,8 @@ Compose exposes PostgreSQL on host port `5433`, the API on `8081`, and the UI on
 
 Requirements: Java 21, Maven 3.9+, Node.js/npm, and PostgreSQL 16 (or Docker).
 
+Create the `.env` file first (`cp .env.example .env`, or copy it by hand on Windows) and set `JWT_SECRET` in it. Docker Compose reads the whole `docker-compose.yml`, so even `docker compose up postgres` fails with "Set JWT_SECRET in .env" if `.env` is missing or has no valid `JWT_SECRET`.
+
 ```bash
 docker compose up postgres
 ```
@@ -115,8 +117,10 @@ Because Compose maps PostgreSQL to `5433`, set `DB_URL=jdbc:postgresql://localho
 
 ```bash
 cd backend
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+The `dev` profile creates the demo accounts and provides a throwaway JWT secret for the backend itself, so the backend needs no `JWT_SECRET`. The only extra setup is the `.env` file above, which Docker Compose needs for the database. Without the `dev` profile the backend will not start unless `JWT_SECRET` is set.
 
 Then start the UI:
 
@@ -128,7 +132,11 @@ npm run dev
 
 Run backend tests with `cd backend && mvn test`; build the UI with `cd frontend && npm run build`.
 
-Local seed accounts are `employee@smartdesk.local`, `agent@smartdesk.local`, and `admin@smartdesk.local`, all with password `SmartDesk@123`. Never use these credentials in production.
+Demo accounts are created only when the `dev` profile is active: `employee@smartdesk.local`, `agent@smartdesk.local`, and `admin@smartdesk.local`, all with password `SmartDesk@123`. They are never created in any other profile, so never run production with `dev`.
+
+### First administrator on a real server
+
+A new server has no users, and only an administrator can create them. Start with an empty database (not one that was used with `dev`, because the demo accounts would still be in it) and set `ADMIN_EMAIL` and a private `ADMIN_PASSWORD`. The backend creates that administrator at startup if none exists. Sign in, then remove `ADMIN_PASSWORD` from the server settings. The app has no password-change screen yet, so keep the password safe.
 
 ### Environment variables
 
@@ -136,25 +144,42 @@ Local seed accounts are `employee@smartdesk.local`, `agent@smartdesk.local`, and
 | --- | --- | --- |
 | `DB_URL` | `jdbc:postgresql://localhost:5432/smartdesk` | PostgreSQL JDBC URL |
 | `DB_USERNAME` / `DB_PASSWORD` | `smartdesk` | Database credentials |
-| `JWT_SECRET` | Development-only value | HMAC signing secret; replace in production |
+| `JWT_SECRET` | none (required) | HMAC signing secret, at least 32 bytes; the app will not start without it unless the `dev` profile is active |
+| `SPRING_PROFILES_ACTIVE` | empty | Set to `dev` locally for demo accounts and a dev secret |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | empty / empty / `Administrator` | Creates the first administrator on a new server; ignored once one exists and in the `dev` profile |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
+| `RATE_LIMIT_MAX_FAILURES` / `RATE_LIMIT_WINDOW_MINUTES` | `5` / `15` | Failed login or activation attempts allowed per account, and the time window in minutes |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
 | `UPLOAD_DIR` | `./uploads` | Attachment directory |
 | `PORT` | `8080` | API port |
 
 ## Automated tests
 
-**24 automated tests passing: 20 backend tests and 4 frontend tests**, verified on 2026-09-18.
+**114 automated tests passing: 67 backend tests and 47 frontend tests**, verified on 2026-12-30.
 
 | Suite | Tests | Coverage |
 | --- | ---: | --- |
 | AdministratorTransferServiceTest | 3 | Administrator handover, session revocation, and ineligible successors |
-| AuthValidationTest | 3 | Activation password and email validation |
+| AuthValidationTest | 4 | Activation password and email validation, readable messages |
+| AttemptLimitTest | 6 | Login and activation attempt limits |
+| RefreshTokenTest | 2 | Refresh tokens work only once |
+| DisableUserTest | 1 | Disabling an account cancels its sessions |
+| FirstAdminSetupTest | 6 | Creating the first administrator on a new server |
+| SecretsAndProfileTest | 5 | JWT secret checks and demo data only in the dev profile |
+| SecurityConfigCorsTest | 2 | Allowed browser origins |
+| ErrorPageSecurityTest | 2 | Error page access without login |
+| ApiExceptionHandlerTest | 9 | Error status codes and messages without internal details |
+| LazyProxyAccessTest | 3 | Reading related records that load on demand |
+| PromotedAgentTicketsTest | 10 | Tickets created before a promotion to support agent |
 | TicketAuthorizationTest | 5 | Owner and assigned-agent access restrictions |
 | NotificationControllerTest | 4 | Ticket IDs in notification responses, null-ticket alerts, and ownership |
 | TicketWorkflowTest | 5 | Resolution, required explanation, invalid transitions, reopening, and premature closing |
-| Routes.test.jsx | 4 | User pagination, search page reset, notification paging/read state, and load errors |
-| **Total** | **24** | |
+| Routes.test.jsx | 34 | Pagination, search and filters, notifications, load errors, and single requests on double click |
+| Shell.test.jsx | 3 | Page layout and phone menu |
+| retry.test.js | 3 | Retry rules for failed requests |
+| errorMessage.test.js | 4 | Field-by-field error messages |
+| client.test.js | 3 | Session kept while the server restarts, ended when it is refused |
+| **Total** | **114** | |
 
 Run these commands from the repository root (Java 21, Maven, and installed frontend npm dependencies are required):
 
@@ -165,7 +190,7 @@ npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1
 
 Backend tests use mocked repositories; frontend tests use jsdom with mocked API responses. They run without Docker or a database. Workflow tests check returned state, audit records, notification recipients, and absence of side effects after rejected changes. This count excludes manual/live API checks and does not imply end-to-end browser coverage or a measured code-coverage percentage.
 
-Portfolio summary: "Verified SmartDesk with 24 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
+Portfolio summary: "Verified SmartDesk with 114 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
 
 ## Design decisions
 
