@@ -116,15 +116,15 @@ function TicketsPage(){
 }
 
 function NewTicket(){
-  const nav=useNavigate(),[form,setForm]=useState({title:'',description:'',priority:'MEDIUM',categoryId:''}),[error,setError]=useState('')
+  const nav=useNavigate(),[form,setForm]=useState({title:'',description:'',priority:'MEDIUM',categoryId:''}),[error,setError]=useState(''),lock=useSingleFlight()
   const {data:categories=[]}=useQuery({queryKey:['categories'],queryFn:()=>api.get('/categories').then(r=>r.data)})
   const create=useMutation({mutationFn:()=>api.post('/tickets',{...form,categoryId:Number(form.categoryId)}).then(r=>r.data),onSuccess:t=>nav(`/tickets/${t.id}`),onError:e=>setError(errorMessage(e))})
-  return <Shell><Typography variant="h4" mb={3}>Raise a support ticket</Typography><Paper sx={{p:3,maxWidth:800}}><Stack component="form" spacing={2} onSubmit={e=>{e.preventDefault();create.mutate()}}>
+  return <Shell><Typography variant="h4" mb={3}>Raise a support ticket</Typography><Paper sx={{p:3,maxWidth:800}}><Stack component="form" spacing={2} onSubmit={e=>{e.preventDefault();lock.run(()=>create.mutateAsync().catch(()=>{}))}}>
     {error&&<Alert severity="error">{error}</Alert>}<TextField required label="Short title" value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/>
     <TextField required multiline minRows={5} label="Describe the issue" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/>
     <Stack direction={{xs:'column',sm:'row'}} spacing={2}><FormControl fullWidth required><InputLabel>Category</InputLabel><Select label="Category" value={form.categoryId} onChange={e=>setForm({...form,categoryId:e.target.value})}>{categories.map(c=><MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}</Select></FormControl>
     <FormControl fullWidth><InputLabel>Priority</InputLabel><Select label="Priority" value={form.priority} onChange={e=>setForm({...form,priority:e.target.value})}>{['LOW','MEDIUM','HIGH','URGENT'].map(x=><MenuItem key={x} value={x}>{x}</MenuItem>)}</Select></FormControl></Stack>
-    <Button type="submit" variant="contained" disabled={create.isPending}>Create ticket</Button></Stack></Paper>
+    <Button type="submit" variant="contained" disabled={create.isPending||lock.busy}>Create ticket</Button></Stack></Paper>
   </Shell>
 }
 
@@ -133,11 +133,11 @@ function TicketDetail(){
   const {data:t,isLoading,isError,error:loadError,refetch}=useQuery({queryKey:['ticket',user.id,id],queryFn:()=>api.get(`/tickets/${id}`).then(r=>r.data)})
   const {data:agents=[]}=useQuery({queryKey:['agents'],queryFn:()=>api.get('/users/agents').then(r=>r.data),enabled:user.role==='ADMIN'})
   const action=useMutation({mutationFn:({path,data})=>api.post(`/tickets/${id}/${path}`,data).then(r=>r.data),
-    onSuccess:()=>{setBody('');setResolution('');setError('');qc.invalidateQueries({queryKey:['ticket']});qc.invalidateQueries({queryKey:['tickets']})},onError:e=>setError(errorMessage(e))})
+    onSuccess:(_,vars)=>{if(vars.path==='comments')setBody('');if(vars.path==='transition'&&vars.data.status==='RESOLVED')setResolution('');setError('');qc.invalidateQueries({queryKey:['ticket']});qc.invalidateQueries({queryKey:['tickets']})},onError:e=>setError(errorMessage(e))})
   // Errors are shown by the mutation's onError, so the rejection is swallowed here; the lock is released either way.
   const send=vars=>lock.run(()=>action.mutateAsync(vars).catch(()=>{}))
   const upload=e=>{const input=e.target,file=input.files[0];if(!file)return;const data=new FormData();data.append('file',file)
-    lock.run(async()=>{try{await api.post(`/tickets/${id}/attachments`,data);qc.invalidateQueries({queryKey:['ticket']})}catch(ex){setError(errorMessage(ex))}finally{input.value=''}})}
+    lock.run(async()=>{try{await api.post(`/tickets/${id}/attachments`,data);setError('');qc.invalidateQueries({queryKey:['ticket']})}catch(ex){setError(errorMessage(ex))}finally{input.value=''}})}
   const download=async a=>{try{const r=await api.get(`/attachments/${a.id}`,{responseType:'blob'});const url=URL.createObjectURL(r.data),link=document.createElement('a');link.href=url;link.download=a.originalName;link.click();URL.revokeObjectURL(url)}catch(ex){setError(errorMessage(ex))}}
   if(isLoading)return <Shell><CircularProgress/></Shell>
   if(isError||!t)return <Shell><Alert severity="error" action={<Button color="inherit" onClick={()=>refetch()}>Retry</Button>}>{loadError?errorMessage(loadError):'Ticket could not be loaded'}</Alert><Button component={Link} to="/tickets" sx={{mt:2}}>Back to tickets</Button></Shell>
@@ -202,7 +202,7 @@ function UsersPage(){
     <Dialog open={Boolean(successor)} onClose={()=>!transfer.isPending&&setSuccessor(null)} fullWidth maxWidth="sm">
       <DialogTitle>Transfer administrator control?</DialogTitle><DialogContent><Alert severity="warning" sx={{mb:2}}>This action immediately ends your administrator access and signs you out.</Alert>
         <Typography>Control will transfer from <b>{current.fullName}</b> to <b>{successor?.fullName}</b>. All tickets and audit history will remain unchanged.</Typography>
-      </DialogContent><DialogActions><Button disabled={transfer.isPending} onClick={()=>setSuccessor(null)}>Cancel</Button><Button color="warning" variant="contained" disabled={transfer.isPending} onClick={()=>transfer.mutate()}>{transfer.isPending?'Transferring…':'Confirm transfer'}</Button></DialogActions>
+      </DialogContent><DialogActions><Button disabled={transfer.isPending} onClick={()=>setSuccessor(null)}>Cancel</Button><Button color="warning" variant="contained" disabled={transfer.isPending||lock.busy} onClick={()=>send(transfer)}>{transfer.isPending?'Transferring…':'Confirm transfer'}</Button></DialogActions>
     </Dialog>
     <Dialog open={Boolean(credentials)} onClose={()=>setCredentials(null)} fullWidth maxWidth="sm"><DialogTitle>Account created successfully</DialogTitle><DialogContent><Alert severity="warning" sx={{mb:2}}>Copy these details now. The activation code will not be shown again.</Alert><Stack spacing={1}><Typography><b>Employee ID:</b> {credentials?.user.employeeId}</Typography><Typography><b>Activation code:</b> {credentials?.activationCode}</Typography><Typography><b>Expires:</b> {credentials&&new Date(credentials.activationCodeExpiresAt).toLocaleString()}</Typography></Stack></DialogContent><DialogActions><Button onClick={()=>navigator.clipboard.writeText(`Employee ID: ${credentials.user.employeeId}\nActivation code: ${credentials.activationCode}`)}>Copy details</Button><Button variant="contained" onClick={()=>setCredentials(null)}>Done</Button></DialogActions></Dialog>
   </Shell>

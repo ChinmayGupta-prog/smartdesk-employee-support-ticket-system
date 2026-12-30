@@ -285,3 +285,99 @@ describe('Users page buttons send one request',()=>{
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 })
+
+// ---- Follow-up fixes after bug 10 ----
+describe('new ticket page',()=>{
+  it('creates only one ticket when the form is submitted twice instantly',async()=>{
+    sessionStorage.setItem('user',JSON.stringify({id:5,role:'EMPLOYEE',fullName:'Creator'}))
+    api.get.mockResolvedValue({data:[]});api.post.mockReturnValue(new Promise(()=>{}))
+    mount(<MemoryRouter initialEntries={['/tickets/new']}><App/></MemoryRouter>)
+    const form=(await screen.findByRole('button',{name:'Create ticket'})).closest('form')
+    act(()=>{fireEvent.submit(form);fireEvent.submit(form)})
+    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30))})
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button',{name:'Create ticket'})).toBeDisabled()
+  })
+})
+
+describe('ticket page text boxes and messages',()=>{
+  const creator={id:5,fullName:'Creator'},agentUser={id:6,fullName:'Other Agent'}
+  const ticket=(over={})=>({id:7,ticketNumber:'SD-7',title:'Printer',description:'Offline',priority:'MEDIUM',status:'OPEN',category:'IT',
+    employee:creator,assignedAgent:null,resolution:null,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',comments:[],attachments:[],history:[],...over})
+  const open=(user,t)=>{
+    sessionStorage.setItem('user',JSON.stringify(user))
+    api.get.mockImplementation(path=>Promise.resolve({data:path==='/users/agents'?[agentUser]:t}))
+    mount(<MemoryRouter initialEntries={['/tickets/7']}><App/></MemoryRouter>)
+  }
+  const agent={id:6,role:'SUPPORT_AGENT',fullName:'Other Agent'}
+
+  it('keeps the comment text after Reopen and clears it only after Send',async()=>{
+    open({id:5,role:'EMPLOYEE',fullName:'Creator'},ticket({status:'RESOLVED',assignedAgent:agentUser}));api.post.mockResolvedValue({data:ticket()})
+    const box=await screen.findByLabelText('Add a comment')
+    fireEvent.change(box,{target:{value:'Thanks'}})
+    fireEvent.click(screen.getByRole('button',{name:'Reopen'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledTimes(1))
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeEnabled())
+    expect(box).toHaveValue('Thanks')
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    await waitFor(()=>expect(box).toHaveValue(''))
+  })
+
+  it('keeps the comment after Assign',async()=>{
+    open({id:1,role:'ADMIN',fullName:'QA Admin'},ticket());api.post.mockResolvedValue({data:ticket()})
+    const box=await screen.findByLabelText('Add a comment')
+    fireEvent.change(box,{target:{value:'Please look'}})
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option',{name:'Other Agent'}))
+    fireEvent.click(screen.getByRole('button',{name:'Assign'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledTimes(1))
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeEnabled())
+    expect(box).toHaveValue('Please look')
+  })
+
+  it('keeps both texts after Move to, clears the resolution only after Resolve, and the comment only after Send',async()=>{
+    open(agent,ticket({status:'IN_PROGRESS',assignedAgent:agentUser}));api.post.mockResolvedValue({data:ticket()})
+    const box=await screen.findByLabelText('Add a comment'),res=screen.getByLabelText('Final resolution')
+    fireEvent.change(box,{target:{value:'Working on it'}});fireEvent.change(res,{target:{value:'Replaced toner'}})
+    fireEvent.click(screen.getByRole('button',{name:'Move to WAITING FOR EMPLOYEE'}))
+    await waitFor(()=>expect(api.post).toHaveBeenCalledTimes(1))
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeEnabled())
+    expect(box).toHaveValue('Working on it');expect(res).toHaveValue('Replaced toner')
+    fireEvent.click(screen.getByRole('button',{name:'Resolve ticket'}))
+    await waitFor(()=>expect(res).toHaveValue(''))
+    expect(box).toHaveValue('Working on it')
+  })
+
+  it('does not clear the resolution when a comment is sent',async()=>{
+    open(agent,ticket({status:'IN_PROGRESS',assignedAgent:agentUser}));api.post.mockResolvedValue({data:ticket()})
+    const box=await screen.findByLabelText('Add a comment'),res=screen.getByLabelText('Final resolution')
+    fireEvent.change(box,{target:{value:'Hi'}});fireEvent.change(res,{target:{value:'Draft answer'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    await waitFor(()=>expect(box).toHaveValue(''))
+    expect(res).toHaveValue('Draft answer')
+  })
+
+  it('clears an old error message after a successful upload',async()=>{
+    open({id:5,role:'EMPLOYEE',fullName:'Creator'},ticket())
+    const input=(await screen.findByText('Upload file')).closest('label').querySelector('input')
+    const pick=()=>fireEvent.change(input,{target:{files:[new File(['x'],'a.txt',{type:'text/plain'})]}})
+    api.post.mockRejectedValueOnce(new Error('too big'));pick()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed')
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Send'})).toBeDisabled()) // no text typed, so still disabled
+    api.post.mockResolvedValueOnce({data:{}});pick()
+    await waitFor(()=>expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+})
+
+describe('administrator handover button',()=>{
+  it('sends one transfer request when Confirm transfer is double-clicked quickly',async()=>{
+    const people=[{id:1,fullName:'QA Admin',role:'ADMIN',administratorState:'ACTIVE',active:true,email:'a@x.com',employeeId:'A-1'},
+      {id:9,fullName:'New Admin',role:'ADMIN',administratorState:'PENDING',active:true,email:'n@x.com',employeeId:'A-9'}]
+    api.get.mockImplementation(path=>Promise.resolve({data:path==='/admin-transfers'?[]:{totalPages:1,content:people}}))
+    api.post.mockReturnValue(new Promise(()=>{}))
+    mount(<MemoryRouter initialEntries={['/admin/users']}><App/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button',{name:'Transfer control'}))
+    await fastDoubleClick(await screen.findByRole('button',{name:'Confirm transfer'}))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+})
