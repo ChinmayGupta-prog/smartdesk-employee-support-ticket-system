@@ -150,17 +150,29 @@ Demo accounts are created only when the `dev` profile is active: `employee@smart
 
 ## Automated tests
 
-**24 automated tests passing: 20 backend tests and 4 frontend tests**, verified on 2026-09-18.
+**105 automated tests passing: 61 backend tests and 44 frontend tests**, verified on 2026-12-30.
 
 | Suite | Tests | Coverage |
 | --- | ---: | --- |
 | AdministratorTransferServiceTest | 3 | Administrator handover, session revocation, and ineligible successors |
-| AuthValidationTest | 3 | Activation password and email validation |
+| AuthValidationTest | 4 | Activation password and email validation, readable messages |
+| AttemptLimitTest | 6 | Login and activation attempt limits |
+| RefreshTokenTest | 2 | Refresh tokens work only once |
+| DisableUserTest | 1 | Disabling an account cancels its sessions |
+| SecretsAndProfileTest | 5 | JWT secret checks and demo data only in the dev profile |
+| SecurityConfigCorsTest | 2 | Allowed browser origins |
+| ErrorPageSecurityTest | 2 | Error page access without login |
+| ApiExceptionHandlerTest | 9 | Error status codes and messages without internal details |
+| LazyProxyAccessTest | 3 | Reading related records that load on demand |
+| PromotedAgentTicketsTest | 10 | Tickets created before a promotion to support agent |
 | TicketAuthorizationTest | 5 | Owner and assigned-agent access restrictions |
 | NotificationControllerTest | 4 | Ticket IDs in notification responses, null-ticket alerts, and ownership |
 | TicketWorkflowTest | 5 | Resolution, required explanation, invalid transitions, reopening, and premature closing |
-| Routes.test.jsx | 4 | User pagination, search page reset, notification paging/read state, and load errors |
-| **Total** | **24** | |
+| Routes.test.jsx | 34 | Pagination, search and filters, notifications, load errors, and single requests on double click |
+| Shell.test.jsx | 3 | Page layout and phone menu |
+| retry.test.js | 3 | Retry rules for failed requests |
+| errorMessage.test.js | 4 | Field-by-field error messages |
+| **Total** | **105** | |
 
 Run these commands from the repository root (Java 21, Maven, and installed frontend npm dependencies are required):
 
@@ -171,7 +183,7 @@ npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1
 
 Backend tests use mocked repositories; frontend tests use jsdom with mocked API responses. They run without Docker or a database. Workflow tests check returned state, audit records, notification recipients, and absence of side effects after rejected changes. This count excludes manual/live API checks and does not imply end-to-end browser coverage or a measured code-coverage percentage.
 
-Portfolio summary: "Verified SmartDesk with 24 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
+Portfolio summary: "Verified SmartDesk with 105 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
 
 ## Design decisions
 

@@ -3,7 +3,7 @@ import React from 'react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import {MemoryRouter} from 'react-router-dom'
+import {Link, MemoryRouter} from 'react-router-dom'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
 import App from './Routes'
 import NotificationPanel from '../components/NotificationPanel'
@@ -48,6 +48,15 @@ describe('pagination and search',()=>{
     await waitFor(()=>expect(api.get).toHaveBeenCalledWith('/tickets',{params:expect.objectContaining({page:1})}))
     fireEvent.change(screen.getByLabelText('Search ticket or title'),{target:{value:'printer'}})
     await waitFor(()=>expect(api.get).toHaveBeenLastCalledWith('/tickets',{params:expect.objectContaining({page:0,query:'printer'})}))
+  })
+
+  it('clears the status filter and page when the Tickets menu link is used',async()=>{
+    api.get.mockResolvedValue({data:{content:[],totalPages:3}})
+    mount(<MemoryRouter initialEntries={['/tickets?status=OPEN']}><Link to="/tickets">Tickets menu</Link><App/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button',{name:'Go to next page'}))
+    await waitFor(()=>expect(api.get).toHaveBeenLastCalledWith('/tickets',{params:expect.objectContaining({page:1,status:'OPEN'})}))
+    fireEvent.click(screen.getByText('Tickets menu'))
+    await waitFor(()=>expect(api.get).toHaveBeenLastCalledWith('/tickets',{params:expect.objectContaining({page:0,status:undefined})}))
   })
 
   it('loads older notifications and marks one read on its page',async()=>{

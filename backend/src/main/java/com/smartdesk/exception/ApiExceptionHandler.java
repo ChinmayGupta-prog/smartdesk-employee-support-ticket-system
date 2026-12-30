@@ -2,6 +2,8 @@ package com.smartdesk.exception;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -26,8 +28,18 @@ class ApiExceptionHandler {
     e.getBindingResult().getFieldErrors().forEach(x->fields.putIfAbsent(x.getField(),x.getDefaultMessage()));
     return body(HttpStatus.BAD_REQUEST,"Validation failed",fields);
   }
-  @ExceptionHandler({IllegalArgumentException.class,DataIntegrityViolationException.class})
+  @ExceptionHandler(IllegalArgumentException.class)
   ResponseEntity<ErrorBody> bad(Exception e){return body(HttpStatus.BAD_REQUEST,e.getMessage(),Map.of());}
+  // The database text contains SQL, table names and values, so it goes to the log and never to the browser.
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ResponseEntity<ErrorBody> rejectedByDatabase(Exception e){
+    log.warn("The database rejected a change",e);
+    return body(HttpStatus.BAD_REQUEST,"This could not be saved. A value may already be in use or be too long",Map.of());
+  }
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ResponseEntity<ErrorBody> changedMeanwhile(Exception e){return body(HttpStatus.CONFLICT,"This was just changed by someone else. Refresh and try again",Map.of());}
+  @ExceptionHandler(PropertyReferenceException.class)
+  ResponseEntity<ErrorBody> unknownSort(PropertyReferenceException e){return body(HttpStatus.BAD_REQUEST,"Cannot sort by '"+e.getPropertyName()+"'",Map.of());}
   @ExceptionHandler(EntityNotFoundException.class)
   ResponseEntity<ErrorBody> missing(Exception e){return body(HttpStatus.NOT_FOUND,e.getMessage(),Map.of());}
   @ExceptionHandler(AccessDeniedException.class)

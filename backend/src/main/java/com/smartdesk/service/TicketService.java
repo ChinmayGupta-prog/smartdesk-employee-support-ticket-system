@@ -44,8 +44,9 @@ public class TicketService {
       if(priority!=null)p.add(cb.equal(root.get("priority"),priority));
       if(categoryId!=null)p.add(cb.equal(root.get("category").get("id"),categoryId));
       if(query!=null&&!query.isBlank()){
-        String q="%"+query.toLowerCase()+"%";
-        p.add(cb.or(cb.like(cb.lower(root.get("title")),q),cb.like(cb.lower(root.get("ticketNumber")),q)));
+        // % and _ are wildcards in SQL LIKE, so escape them to search for the characters themselves.
+        String q="%"+query.trim().toLowerCase().replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
+        p.add(cb.or(cb.like(cb.lower(root.get("title")),q,'\\'),cb.like(cb.lower(root.get("ticketNumber")),q,'\\')));
       }
       return cb.and(p.toArray(jakarta.persistence.criteria.Predicate[]::new));
     },page).map(t->view(t,false));

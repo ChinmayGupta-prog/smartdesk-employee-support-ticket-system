@@ -17,9 +17,9 @@ import java.time.Instant;
 class ManagementController {
   private final UserRepository users;private final CategoryRepository categories;private final PasswordEncoder encoder;
   private final AdministratorTransferService administratorTransfers;
-  private final AccountProvisioningService provisioning;
-  ManagementController(UserRepository u,CategoryRepository c,PasswordEncoder e,AdministratorTransferService transfers,AccountProvisioningService provisioning){
-    users=u;categories=c;encoder=e;administratorTransfers=transfers;this.provisioning=provisioning;
+  private final AccountProvisioningService provisioning;private final RefreshTokenRepository refreshTokens;
+  ManagementController(UserRepository u,CategoryRepository c,PasswordEncoder e,AdministratorTransferService transfers,AccountProvisioningService provisioning,RefreshTokenRepository refreshTokens){
+    users=u;categories=c;encoder=e;administratorTransfers=transfers;this.provisioning=provisioning;this.refreshTokens=refreshTokens;
   }
   @GetMapping("/categories") List<CategoryView> categories(){return categories.findByActiveTrueOrderByName().stream().map(CategoryView::of).toList();}
   @GetMapping("/users")
@@ -47,6 +47,8 @@ class ManagementController {
     if(u.role==Role.ADMIN)throw new IllegalArgumentException("Administrator access can only change through a control transfer");
     if(u.accountState==AccountState.PENDING_ACTIVATION)throw new IllegalArgumentException("Pending accounts must be activated by their owner");
     if(r.active())u.activate();else u.deactivate();
+    // Also on enable, so a login that slipped in while the account was being disabled cannot come back to life.
+    refreshTokens.revokeAll(id);
     return UserView.of(u);
   }
   @PostMapping("/users/provision")

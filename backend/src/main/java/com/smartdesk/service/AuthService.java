@@ -45,7 +45,8 @@ public class AuthService {
   @Transactional public AuthResponse refresh(String raw){
     RefreshToken old=tokens.findByTokenHashAndRevokedFalse(hash(raw)).orElseThrow(()->new BadCredentialsException("Invalid refresh token"));
     if(old.expiresAt.isBefore(Instant.now())||!old.user.isActive()) throw new BadCredentialsException("Invalid refresh token");
-    old.revoked=true; return session(old.user);
+    if(tokens.useOnce(old.id)!=1)throw new BadCredentialsException("Invalid refresh token");
+    return session(old.user);
   }
   @Transactional public void logout(String raw){tokens.findByTokenHashAndRevokedFalse(hash(raw)).ifPresent(t->t.revoked=true);}
   private AuthResponse session(User u){

@@ -101,8 +101,11 @@ function TicketTable({tickets}){const me=currentUser();return <TableContainer co
   <TableBody>{tickets.map(t=><TableRow hover key={t.id} component={Link} to={`/tickets/${t.id}`} sx={{textDecoration:'none',cursor:'pointer'}}><TableCell><b>{t.ticketNumber}</b>{me?.role==='SUPPORT_AGENT'&&t.employee?.id===me.id&&<Chip size="small" variant="outlined" label="Created by you" sx={{ml:1}}/>}<br/>{t.title}</TableCell><TableCell>{t.category}</TableCell><TableCell><Chip size="small" label={t.priority}/></TableCell><TableCell><Chip size="small" color={t.status==='RESOLVED'?'success':'primary'} label={t.status.replaceAll('_',' ')}/></TableCell><TableCell>{new Date(t.updatedAt).toLocaleDateString()}</TableCell></TableRow>)}</TableBody></Table></TableContainer>}
 
 function TicketsPage(){
-  const user=currentUser(),[searchParams,setSearchParams]=useSearchParams(),[page,setPage]=useState(1),[status,setStatus]=useState(searchParams.get('status')||''),[query,setQuery]=useState('')
-  const changeStatus=value=>{setStatus(value);setPage(1);const next=new URLSearchParams(searchParams);if(value)next.set('status',value);else next.delete('status');setSearchParams(next)}
+  const user=currentUser(),[searchParams,setSearchParams]=useSearchParams(),[page,setPage]=useState(1),[query,setQuery]=useState('')
+  // The address bar is the only place the filter is kept, so the Tickets menu link and the Back button both update it.
+  const status=searchParams.get('status')||'',[pageStatus,setPageStatus]=useState(status)
+  if(status!==pageStatus){setPageStatus(status);setPage(1)}
+  const changeStatus=value=>{const next=new URLSearchParams(searchParams);if(value)next.set('status',value);else next.delete('status');setSearchParams(next)}
   const {data,isLoading,isError,error,refetch}=useQuery({
     queryKey:['tickets',user.id,page,status,query],
     queryFn:()=>api.get('/tickets',{params:{page:page-1,status:status||undefined,query:query||undefined}}).then(r=>r.data),

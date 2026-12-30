@@ -20,6 +20,9 @@ class ApiExceptionHandlerTest {
     @GetMapping("/probe/number") String number(@RequestParam int n){return "ok";}
     @GetMapping("/probe/missing") String missing() throws Exception{throw new NoResourceFoundException(HttpMethod.GET,"/probe/missing");}
     @GetMapping("/probe/upload") String upload(){throw new MaxUploadSizeExceededException(DataSize.ofMegabytes(10).toBytes());}
+    @GetMapping("/probe/sql") String sql(){throw new org.springframework.dao.DataIntegrityViolationException("insert into users secret_column");}
+    @GetMapping("/probe/stale") String stale(){throw new org.springframework.orm.ObjectOptimisticLockingFailureException("Ticket",1L);}
+    @GetMapping("/probe/sort") String sort(){throw new org.springframework.data.mapping.PropertyReferenceException("nope",org.springframework.data.util.TypeInformation.of(String.class),java.util.List.of());}
     @GetMapping("/probe/boom") String boom(){throw new IllegalStateException("secret internal detail");}
   }
 
@@ -48,6 +51,20 @@ class ApiExceptionHandlerTest {
 
   @Test void wrongMethodKeepsItsOwnStatus() throws Exception{
     mvc.perform(get("/probe/json")).andExpect(status().isMethodNotAllowed());
+  }
+
+  @Test void databaseErrorDoesNotShowSql() throws Exception{
+    mvc.perform(get("/probe/sql")).andExpect(status().isBadRequest())
+      .andExpect(jsonPath("$.message").value("This could not be saved. A value may already be in use or be too long"));
+  }
+
+  @Test void simultaneousChangeIs409() throws Exception{
+    mvc.perform(get("/probe/stale")).andExpect(status().isConflict())
+      .andExpect(jsonPath("$.message").value("This was just changed by someone else. Refresh and try again"));
+  }
+
+  @Test void unknownSortFieldIs400() throws Exception{
+    mvc.perform(get("/probe/sort")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("Cannot sort by 'nope'"));
   }
 
   @Test void unexpectedErrorIs500WithoutLeakingDetails() throws Exception{

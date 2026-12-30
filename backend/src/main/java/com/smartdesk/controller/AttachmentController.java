@@ -27,6 +27,8 @@ class AttachmentController {
     if(ticket.status==TicketStatus.CLOSED)throw new IllegalArgumentException("Closed tickets are read-only");
     if(file.isEmpty()||file.getSize()>10*1024*1024||!TYPES.contains(file.getContentType()))throw new IllegalArgumentException("Unsupported file or file exceeds 10 MB");
     String original=Paths.get(Objects.requireNonNullElse(file.getOriginalFilename(),"file")).getFileName().toString();
+    // The stored name adds a 37 character prefix and the column holds 255.
+    if(original.length()>200)throw new IllegalArgumentException("The file name is too long. Use 200 characters or fewer");
     int dot=original.lastIndexOf('.');
     String extension=dot<0?"":original.substring(dot+1).toLowerCase(Locale.ROOT);
     if(!EXTENSIONS.contains(extension))throw new IllegalArgumentException("Unsupported file extension");

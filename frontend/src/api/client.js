@@ -21,5 +21,5 @@ api.interceptors.response.use(r=>r,async error=>{
   }
   return Promise.reject(error)
 })
-export const errorMessage=e=>e.response?.data?.message||Object.values(e.response?.data?.fields||{})[0]||'Something went wrong'
+export {errorMessage} from './errorMessage'
 export default api
