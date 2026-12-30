@@ -2,6 +2,20 @@
 
 SmartDesk is a full-stack, role-based help-desk application for raising, assigning, tracking, and resolving employee support tickets.
 
+## Screenshots
+
+**Administrator dashboard**
+
+![Administrator dashboard with ticket counts and recent tickets](docs/screenshots/dashboard.png)
+
+**Ticket list with search and status filter**
+
+![Ticket list showing priority and status for each ticket](docs/screenshots/tickets.png)
+
+**Ticket details with conversation, actions and history**
+
+![Support agent view of a ticket in progress](docs/screenshots/ticket-detail.png)
+
 ## Stack
 
 | Layer | Technology |
