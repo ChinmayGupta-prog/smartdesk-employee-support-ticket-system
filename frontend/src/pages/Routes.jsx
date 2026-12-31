@@ -40,13 +40,21 @@ function useServerStarting(){
   return starting
 }
 
+// One-click logins for a public demo. They appear only when these settings exist at build time.
+// The demo password ends up in the public page, so use it for demo accounts only and never for an administrator.
+function demoAccounts(){
+  const {VITE_DEMO_EMPLOYEE_EMAIL:employee,VITE_DEMO_AGENT_EMAIL:agent,VITE_DEMO_PASSWORD:password}=import.meta.env
+  return [{label:'Try as Employee',email:employee,password},{label:'Try as Agent',email:agent,password}].filter(a=>a.email&&a.password)
+}
+
 function AuthPage({activate=false}){
   const serverStarting=useServerStarting()
   const nav=useNavigate(),[show,setShow]=useState(false),[error,setError]=useState('')
   const [form,setForm]=useState(activate?{employeeId:'',email:'',activationCode:'',password:'',confirmPassword:''}:{email:'',password:''})
-  const mutation=useMutation({mutationFn:()=>api.post(`/auth/${activate?'activate':'login'}`,form).then(r=>r.data),
+  const mutation=useMutation({mutationFn:details=>api.post(`/auth/${activate?'activate':'login'}`,details).then(r=>r.data),
     onSuccess:data=>{saveSession(data);nav(dashboard[data.user.role])},onError:e=>setError(errorMessage(e))})
-  const submit=e=>{e.preventDefault();setError('');if(activate&&form.password!==form.confirmPassword)return setError('Passwords do not match');mutation.mutate()}
+  const submit=e=>{e.preventDefault();setError('');if(activate&&form.password!==form.confirmPassword)return setError('Passwords do not match');mutation.mutate(form)}
+  const demos=activate?[]:demoAccounts()
   return <Box sx={{minHeight:'100vh',display:'grid',gridTemplateColumns:{md:'1fr 1fr'}}}>
     <Box sx={{display:{xs:'none',md:'flex'},p:8,color:'white',background:'linear-gradient(140deg,#073B66,#185FA5 55%,#00A6A6)',flexDirection:'column',justifyContent:'center'}}>
       <Typography variant="h2" fontWeight={800}>SmartDesk</Typography><Typography variant="h5" mt={2}>Workplace support, without the runaround.</Typography>
@@ -67,6 +75,12 @@ function AuthPage({activate=false}){
         {activate&&<TextField label="Confirm password" required type={show?'text':'password'} value={form.confirmPassword} onChange={e=>setForm({...form,confirmPassword:e.target.value})}/>}
         <Button size="large" variant="contained" type="submit" disabled={mutation.isPending}>{mutation.isPending?<CircularProgress size={24}/>:(activate?'Activate account':'Sign in')}</Button>
         <Button component={Link} to={activate?'/login':'/activate'}>{activate?'Already activated? Sign in':'Activate employee account'}</Button>
+        {demos.length>0&&<>
+          <Divider>Demo</Divider>
+          <Stack direction={{xs:'column',sm:'row'}} spacing={1}>{demos.map(({label,email,password})=>
+            <Button key={label} fullWidth variant="outlined" disabled={mutation.isPending||serverStarting}
+              onClick={()=>{setError('');mutation.mutate({email,password})}}>{label}</Button>)}</Stack>
+        </>}
       </Stack></Box>
     </Paper></Container></Box>
   </Box>

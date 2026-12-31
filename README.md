@@ -71,10 +71,11 @@ Enums: `Role`, `Priority`, `TicketStatus`, `AccountState`, `AdministratorState`,
 
 ## API endpoints
 
-All paths start with `/api/v1`. Except authentication routes, requests require `Authorization: Bearer <access-token>`.
+All paths start with `/api/v1`. Except the health check and authentication routes, requests require `Authorization: Bearer <access-token>`.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
+| GET | `/health` | Public | Check that the server is ready |
 | POST | `/auth/activate` | Public | Activate a provisioned account |
 | POST | `/auth/login` | Public | Issue access and refresh tokens |
 | POST | `/auth/refresh` | Public | Rotate a refresh token |
@@ -163,13 +164,25 @@ A new server has no users, and only an administrator can create them. Start with
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | empty / empty / `Administrator` | Creates the first administrator on a new server; ignored once one exists and in the `dev` profile |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `15` / `7` | Token lifetimes |
 | `RATE_LIMIT_MAX_FAILURES` / `RATE_LIMIT_WINDOW_MINUTES` | `5` / `15` | Failed login or activation attempts allowed per account, and the time window in minutes |
-| `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed browser origin |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | Website address allowed to call the API; the `dev` profile also allows any localhost port |
 | `UPLOAD_DIR` | `./uploads` | Attachment directory |
 | `PORT` | `8080` | API port |
 
+Frontend variables are read when the UI is built, and anyone can see their values in the finished website:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VITE_API_URL` | `http://localhost:8080/api/v1` | API address |
+| `VITE_DEMO_EMPLOYEE_EMAIL` / `VITE_DEMO_AGENT_EMAIL` | empty | Demo accounts for the "Try as Employee" and "Try as Agent" buttons on the login page |
+| `VITE_DEMO_PASSWORD` | empty | Password shared by those demo accounts; the buttons stay hidden without it. Never use an administrator's or a private password |
+
+### Hosting
+
+Host the UI as a static site (build in `frontend/`, publish `dist/`) and the API from `backend/Dockerfile`. `frontend/public/_redirects` lets Netlify open pages such as `/tickets` directly. Set `FRONTEND_ORIGIN` to the website address and `VITE_API_URL` to the API address ending in `/api/v1`. On hosting that puts unused servers to sleep, the login page wakes the server and shows a message while it starts.
+
 ## Automated tests
 
-**114 automated tests passing: 67 backend tests and 47 frontend tests**, verified on 2026-12-30.
+**123 automated tests passing: 69 backend tests and 54 frontend tests**, verified on 2026-12-31.
 
 | Suite | Tests | Coverage |
 | --- | ---: | --- |
@@ -180,7 +193,8 @@ A new server has no users, and only an administrator can create them. Start with
 | DisableUserTest | 1 | Disabling an account cancels its sessions |
 | FirstAdminSetupTest | 6 | Creating the first administrator on a new server |
 | SecretsAndProfileTest | 5 | JWT secret checks and demo data only in the dev profile |
-| SecurityConfigCorsTest | 2 | Allowed browser origins |
+| SecurityConfigCorsTest | 3 | Allowed browser origins, with localhost only in the dev profile |
+| HealthControllerTest | 1 | Health check without login or database |
 | ErrorPageSecurityTest | 2 | Error page access without login |
 | ApiExceptionHandlerTest | 9 | Error status codes and messages without internal details |
 | LazyProxyAccessTest | 3 | Reading related records that load on demand |
@@ -188,12 +202,12 @@ A new server has no users, and only an administrator can create them. Start with
 | TicketAuthorizationTest | 5 | Owner and assigned-agent access restrictions |
 | NotificationControllerTest | 4 | Ticket IDs in notification responses, null-ticket alerts, and ownership |
 | TicketWorkflowTest | 5 | Resolution, required explanation, invalid transitions, reopening, and premature closing |
-| Routes.test.jsx | 34 | Pagination, search and filters, notifications, load errors, and single requests on double click |
+| Routes.test.jsx | 41 | Pagination, search and filters, notifications, load errors, single requests on double click, server starting message, and demo login buttons |
 | Shell.test.jsx | 3 | Page layout and phone menu |
 | retry.test.js | 3 | Retry rules for failed requests |
 | errorMessage.test.js | 4 | Field-by-field error messages |
 | client.test.js | 3 | Session kept while the server restarts, ended when it is refused |
-| **Total** | **114** | |
+| **Total** | **123** | |
 
 Run these commands from the repository root (Java 21, Maven, and installed frontend npm dependencies are required):
 
@@ -204,7 +218,7 @@ npm --prefix frontend test -- --maxWorkers=1 --minWorkers=1
 
 Backend tests use mocked repositories; frontend tests use jsdom with mocked API responses. They run without Docker or a database. Workflow tests check returned state, audit records, notification recipients, and absence of side effects after rejected changes. This count excludes manual/live API checks and does not imply end-to-end browser coverage or a measured code-coverage percentage.
 
-Portfolio summary: "Verified SmartDesk with 114 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
+Portfolio summary: "Verified SmartDesk with 123 automated tests covering validation, access permissions, administrator handover, ticket workflows, notifications, and UI pagination."
 
 ## Design decisions
 

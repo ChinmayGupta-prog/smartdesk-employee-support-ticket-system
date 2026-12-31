@@ -428,3 +428,43 @@ describe('server starting message on the login page',()=>{
     expect(api.get).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('demo login buttons',()=>{
+  const open=path=>mount(<MemoryRouter initialEntries={[path]}><App/></MemoryRouter>)
+  const demoButtons=()=>screen.queryAllByRole('button',{name:/^Try as/}).map(b=>b.textContent)
+  const setDemo=()=>{
+    vi.stubEnv('VITE_DEMO_EMPLOYEE_EMAIL','demo.employee@example.com')
+    vi.stubEnv('VITE_DEMO_AGENT_EMAIL','demo.agent@example.com')
+    vi.stubEnv('VITE_DEMO_PASSWORD','Demo@12345')
+  }
+  beforeEach(()=>{sessionStorage.clear();api.get.mockResolvedValue({data:{status:'ok'}})})
+  afterEach(()=>vi.unstubAllEnvs())
+
+  it('stay hidden without the demo settings',()=>{
+    vi.stubEnv('VITE_DEMO_EMPLOYEE_EMAIL','demo.employee@example.com')
+    vi.stubEnv('VITE_DEMO_AGENT_EMAIL','')
+    vi.stubEnv('VITE_DEMO_PASSWORD','')
+    open('/login')
+    expect(screen.getByRole('button',{name:'Sign in'})).toBeInTheDocument()
+    expect(demoButtons()).toEqual([])
+  })
+
+  it('appear on the login page only, with no administrator button',()=>{
+    setDemo()
+    open('/login')
+    expect(demoButtons()).toEqual(['Try as Employee','Try as Agent'])
+    cleanup()
+    open('/activate')
+    expect(demoButtons()).toEqual([])
+  })
+
+  it.each([['Try as Employee','demo.employee@example.com'],['Try as Agent','demo.agent@example.com']])('%s signs in with its own account',async(label,email)=>{
+    setDemo()
+    api.post.mockRejectedValue(new Error('refused'))
+    open('/login')
+    fireEvent.click(screen.getByRole('button',{name:label}))
+    expect(await screen.findByText('Request failed')).toBeInTheDocument()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/auth/login',{email,password:'Demo@12345'})
+  })
+})
