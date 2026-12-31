@@ -20,6 +20,8 @@ app:
   access-minutes: ${JWT_ACCESS_MINUTES:15}
   refresh-days: ${JWT_REFRESH_DAYS:7}
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+  # Extra browser addresses. Empty here, so a real server accepts only frontend-origin. The dev profile adds localhost.
+  local-origins: ""
   first-admin:
     name: ${ADMIN_NAME:Administrator}
     email: ${ADMIN_EMAIL:}

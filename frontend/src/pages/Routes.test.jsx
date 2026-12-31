@@ -390,3 +390,41 @@ describe('administrator handover button',()=>{
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('server starting message on the login page',()=>{
+  const message=/The server is starting/
+  const wait=ms=>act(()=>vi.advanceTimersByTimeAsync(ms))
+  const openLogin=()=>mount(<MemoryRouter initialEntries={['/login']}><App/></MemoryRouter>)
+  beforeEach(()=>{sessionStorage.clear();vi.useFakeTimers()})
+  afterEach(()=>vi.useRealTimers())
+
+  it('stays hidden when the server answers quickly',async()=>{
+    api.get.mockResolvedValue({data:{status:'ok'}})
+    openLogin()
+    await wait(20000)
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.get).toHaveBeenCalledWith('/health')
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+  })
+
+  it('appears after 5 seconds, keeps asking, and disappears when the server is ready',async()=>{
+    api.get.mockRejectedValueOnce(new Error('Network Error')).mockRejectedValueOnce({response:{status:502}}).mockResolvedValue({data:{status:'ok'}})
+    openLogin()
+    await wait(4000)
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    await wait(2000)
+    expect(screen.getByText(message)).toBeInTheDocument()
+    await wait(5000)
+    expect(api.get).toHaveBeenCalledTimes(3)
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+  })
+
+  it('stops asking after leaving the page',async()=>{
+    api.get.mockRejectedValue(new Error('Network Error'))
+    const page=openLogin()
+    await wait(1000)
+    page.unmount()
+    await wait(30000)
+    expect(api.get).toHaveBeenCalledTimes(1)
+  })
+})

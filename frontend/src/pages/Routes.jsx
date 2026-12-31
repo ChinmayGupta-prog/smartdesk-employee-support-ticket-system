@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {Routes,Route,Navigate,Link,useNavigate,useParams,useSearchParams} from 'react-router-dom'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {
@@ -19,7 +19,29 @@ import ShellComponent from '../components/Shell'
 const Guard=GuardComponent
 const Shell=ShellComponent
 
+// Free hosting puts an unused server to sleep. This wakes it when the page opens, and returns true
+// while the server has been silent for more than 5 seconds.
+function useServerStarting(){
+  const [starting,setStarting]=useState(false)
+  useEffect(()=>{
+    let left=false,retry
+    const slow=setTimeout(()=>setStarting(true),5000)
+    const wake=async()=>{
+      try{await api.get('/health')}
+      catch(e){
+        // No answer or a 5xx means it is still starting, so ask again. Any other answer means it is awake.
+        if(!(e.response?.status<500)){if(!left)retry=setTimeout(wake,5000);return}
+      }
+      if(!left){clearTimeout(slow);setStarting(false)}
+    }
+    wake()
+    return()=>{left=true;clearTimeout(slow);clearTimeout(retry)}
+  },[])
+  return starting
+}
+
 function AuthPage({activate=false}){
+  const serverStarting=useServerStarting()
   const nav=useNavigate(),[show,setShow]=useState(false),[error,setError]=useState('')
   const [form,setForm]=useState(activate?{employeeId:'',email:'',activationCode:'',password:'',confirmPassword:''}:{email:'',password:''})
   const mutation=useMutation({mutationFn:()=>api.post(`/auth/${activate?'activate':'login'}`,form).then(r=>r.data),
@@ -34,6 +56,7 @@ function AuthPage({activate=false}){
       <Typography variant="h4">{activate?'Activate your account':'Welcome back'}</Typography>
       <Typography color="text.secondary" mb={3}>{activate?'Use the details provided by your administrator.':'Sign in to your SmartDesk workspace.'}</Typography>
       <Box component="form" onSubmit={submit}><Stack spacing={2}>
+        {serverStarting&&<Alert severity="info">The server is starting. On free hosting this can take 2 to 3 minutes.</Alert>}
         {error&&<Alert severity="error">{error}</Alert>}
         {activate&&<><TextField label="Employee ID" required value={form.employeeId} onChange={e=>setForm({...form,employeeId:e.target.value})}/>
           <TextField label="One-time activation code" required value={form.activationCode} onChange={e=>setForm({...form,activationCode:e.target.value})}/></>}
