@@ -1,7 +1,7 @@
 export const dashboardByRole = {
   EMPLOYEE: '/employee/dashboard',
   SUPPORT_AGENT: '/agent/dashboard',
-  ADMIN: '/admin/dashboard'
+  ADMIN: '/admin/dashboard',
 }
 
 export function currentUser() {

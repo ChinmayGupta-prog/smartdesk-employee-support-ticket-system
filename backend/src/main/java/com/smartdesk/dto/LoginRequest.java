@@ -1,1 +1,5 @@
-package com.smartdesk.dto; import jakarta.validation.constraints.*; public record LoginRequest(@NotBlank @Email String email,@NotBlank String password){}
+package com.smartdesk.dto;
+
+import jakarta.validation.constraints.*;
+
+public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}

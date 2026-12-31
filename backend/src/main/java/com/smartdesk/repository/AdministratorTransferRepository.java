@@ -1,2 +1,14 @@
-package com.smartdesk.repository; import com.smartdesk.entity.AdministratorTransfer; import org.springframework.data.jpa.repository.JpaRepository; import java.util.List;
-public interface AdministratorTransferRepository extends JpaRepository<AdministratorTransfer,Long>{List<AdministratorTransfer> findAllByOrderByTransferredAtDesc();boolean existsByNewAdministratorId(Long userId);boolean existsByPreviousAdministratorId(Long userId);}
+package com.smartdesk.repository;
+
+import com.smartdesk.entity.AdministratorTransfer;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface AdministratorTransferRepository
+    extends JpaRepository<AdministratorTransfer, Long> {
+  List<AdministratorTransfer> findAllByOrderByTransferredAtDesc();
+
+  boolean existsByNewAdministratorId(Long userId);
+
+  boolean existsByPreviousAdministratorId(Long userId);
+}

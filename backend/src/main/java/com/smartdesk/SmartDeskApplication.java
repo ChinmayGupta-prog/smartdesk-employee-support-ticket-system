@@ -5,5 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class SmartDeskApplication {
-  public static void main(String[] args) { SpringApplication.run(SmartDeskApplication.class, args); }
+  public static void main(String[] args) {
+    SpringApplication.run(SmartDeskApplication.class, args);
+  }
 }
